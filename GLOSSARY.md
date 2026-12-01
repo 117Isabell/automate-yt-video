@@ -17,11 +17,15 @@ The ordered list of **Source material** waiting to become **Videos**, oldest fir
 _Avoid_: Backlog, list
 
 **Script**:
-The narration text written by AI from one piece of **Source material**.
+The Chinese narration text written by AI from one piece of **Source material**, together with the **Video**'s title and description.
 _Avoid_: Text, transcript
 
 **Video**:
-A slideshow of the **Source material**'s pictures with an AI voice reading the **Script**.
+A widescreen slideshow, 1 to 3 minutes long, of the **Source material**'s pictures (or **Text cards** when there are none) with an AI voice reading the **Script**.
+
+**Text card**:
+A slide showing a key line from the **Script**, used when the **Source material** has no pictures.
+_Avoid_: Title card, text slide
 _Avoid_: Clip, movie
 
 **Daily run**:

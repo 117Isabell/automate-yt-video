@@ -1,6 +1,6 @@
 # Zero-cost: slideshow videos with a Gemini free-tier script
 
-This is a learning project with a hard rule of paying for nothing. NotebookLM has no free API (Enterprise only), and Veo video generation is paid through the Gemini API, so a **Video** is a slideshow of the creator's pictures with an AI voice reading a **Script** written by Gemini's free tier, assembled locally with ffmpeg.
+This is a learning project with a hard rule of paying for nothing. NotebookLM has no free API (Enterprise only), and Veo video generation is paid through the Gemini API, so a **Video** is a slideshow of the creator's pictures with a local, free AI voice (MeloTTS, which speaks Chinese and Korean) reading a **Script** written by Gemini's free tier, assembled locally with ffmpeg.
 
 ## Considered Options
 
