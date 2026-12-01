@@ -1,6 +1,6 @@
 # automate-yt-video
 
-A zero-cost learning project: upload a doc or pictures, and a locally hosted n8n flow turns the next queued item into a narrated slideshow video and uploads it to YouTube every day at 21:00.
+A zero-cost learning project: upload a doc or pictures, and a locally hosted n8n flow turns the next queued item into a narrated slideshow video and uploads it to YouTube every weekday at 9:00 (Budapest time).
 
 ## Agent skills
 

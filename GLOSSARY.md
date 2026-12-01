@@ -1,6 +1,6 @@
 # automate-yt-video
 
-Turns material the creator uploads into short narrated videos that are published to their YouTube channel on a daily schedule.
+Turns material the creator uploads into short narrated videos that are published to their YouTube channel every weekday morning.
 
 ## Language
 
@@ -25,7 +25,7 @@ A slideshow of the **Source material**'s pictures with an AI voice reading the *
 _Avoid_: Clip, movie
 
 **Daily run**:
-The scheduled job at 21:00 that takes the next item from the **Queue**, makes its **Video** and uploads it. It does nothing when the **Queue** is empty.
+The scheduled job every weekday (Monday to Friday) at 9:00 Budapest time that takes the next item from the **Queue**, makes its **Video** and uploads it. It does nothing when the **Queue** is empty.
 _Avoid_: Cron, job, publish
 
 **Private upload**:
