@@ -13,8 +13,12 @@ A doc or a set of pictures the **Creator** uploads, from which one **Video** is 
 _Avoid_: Upload, input, content
 
 **Queue**:
-The ordered list of **Source material** waiting to become **Videos**, oldest first.
+The ordered list of **Source material** waiting to become **Videos**, oldest first. An item that fails stays at the front for the next **Daily run**.
 _Avoid_: Backlog, list
+
+**Done archive**:
+Where each piece of **Source material** goes, with its finished **Video**, once it has been uploaded.
+_Avoid_: History, processed
 
 **Script**:
 The Chinese narration text written by AI from one piece of **Source material**, together with the **Video**'s title and description.
@@ -33,5 +37,5 @@ The scheduled job every weekday (Monday to Friday) at 9:00 Budapest time that ta
 _Avoid_: Cron, job, publish
 
 **Private upload**:
-A **Video** uploaded to YouTube as Private, which the **Creator** reviews and makes Public by hand.
+A **Video** uploaded to YouTube as Private, which the **Creator** reviews and makes Public by hand. The **Creator** gets an email when one is waiting.
 _Avoid_: Draft
