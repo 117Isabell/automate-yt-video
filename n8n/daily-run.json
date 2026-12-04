@@ -1,0 +1,85 @@
+{
+  "name": "Daily run (weekdays 9:00)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [ { "field": "cronExpression", "expression": "0 9 * * 1-5" } ] }
+      },
+      "id": "a1b2c3d4-0001-4e5f-8a9b-000000000001",
+      "name": "Weekdays 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {},
+      "id": "a1b2c3d4-0002-4e5f-8a9b-000000000002",
+      "name": "Run now (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [0, 200]
+    },
+    {
+      "parameters": {
+        "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next"
+      },
+      "id": "a1b2c3d4-0003-4e5f-8a9b-000000000003",
+      "name": "Make next video",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [260, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The video maker prints one JSON line as its last line of output.\nconst lines = String($input.first().json.stdout || '').trim().split('\\n');\nreturn [{ json: JSON.parse(lines[lines.length - 1]) }];"
+      },
+      "id": "a1b2c3d4-0004-4e5f-8a9b-000000000004",
+      "name": "Read result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [500, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "c0ffee00-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "made",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0005-4e5f-8a9b-000000000005",
+      "name": "Video made?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [740, 100]
+    },
+    {
+      "parameters": {
+        "command": "=cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily archive \"{{ $json.item }}\""
+      },
+      "id": "a1b2c3d4-0006-4e5f-8a9b-000000000006",
+      "name": "Move to done",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [1000, 0]
+    }
+  ],
+  "connections": {
+    "Weekdays 9:00": { "main": [[{ "node": "Make next video", "type": "main", "index": 0 }]] },
+    "Run now (test)": { "main": [[{ "node": "Make next video", "type": "main", "index": 0 }]] },
+    "Make next video": { "main": [[{ "node": "Read result", "type": "main", "index": 0 }]] },
+    "Read result": { "main": [[{ "node": "Video made?", "type": "main", "index": 0 }]] },
+    "Video made?": { "main": [[{ "node": "Move to done", "type": "main", "index": 0 }], []] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1", "timezone": "Europe/Budapest" },
+  "id": "DailyRunWeekdays01"
+}
