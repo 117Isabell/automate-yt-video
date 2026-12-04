@@ -10,3 +10,7 @@ This is a learning project with a hard rule of paying for nothing. NotebookLM ha
 ## Prototype verdict (2026-12-04)
 
 Sample videos from the `prototype/voice-slideshow` branch confirmed the MeloTTS Chinese voice is good enough to post. The creator picked the plain crossfade style (style A) over slow zoom and text-cards-only, and asked for pinyin above the hanzi captions.
+
+## Pictures for text-only lessons (2026-12-04)
+
+When the source material has no photos, cards get a free OpenMoji icon (credit line in the video description) instead of AI-generated images: Gemini's image API is not reliably free and local image models are too slow on the creator's laptop.

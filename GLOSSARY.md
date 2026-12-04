@@ -36,7 +36,7 @@ The line of the **Script** being spoken, shown in simplified hanzi with pinyin a
 _Avoid_: Subtitle
 
 **Text card**:
-A slide showing a key line from the **Script**, used when the **Source material** has no pictures.
+A designed slide showing a hanzi or word from the **Script** with a matching free icon (OpenMoji), used when the **Source material** has no pictures.
 _Avoid_: Title card, text slide
 _Avoid_: Clip, movie
 
