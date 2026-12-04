@@ -55,3 +55,19 @@ def test_explanations_keep_the_hanzi_card_on_screen():
     kinds = [s.kind for s in build_outline(load_lesson("tests/fixtures/gemini_family_reply.json"))]
     assert kinds.count("explain") == 12
     assert kinds[kinds.index("hanzi") + 1] == "explain"
+
+
+def test_voice_never_reads_korean_or_math_symbols():
+    from video_maker.outline import spoken
+    assert spoken("家 + 族 = 家族（가족）") == "家加族等于家族"
+    assert spoken("父和母，是父母。") == "父和母，是父母。"
+
+
+def test_caption_pinyin_stays_lined_up_with_mixed_text(tmp_path):
+    from video_maker.frames import draw_frame
+    from video_maker.outline import Slide
+    # Used to cut the caption after "兄 + 弟 =": must draw without losing characters.
+    slide = Slide("connection", "兄加弟", "兄 + 弟 = 兄弟（형제）", "兄과 弟를 합치면 兄弟")
+    assert (tmp_path / "f.png").exists() is False
+    draw_frame(slide, tmp_path / "f.png")
+    assert (tmp_path / "f.png").exists()

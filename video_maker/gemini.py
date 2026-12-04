@@ -8,7 +8,8 @@ import urllib.request
 
 from .lesson import LessonError
 
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
+# Tried in order; Google retires and renames models, so set GEMINI_MODEL to pin one.
+MODELS = [m for m in [os.environ.get("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-flash-latest"] if m]
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 KINDS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
          ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/plain"}
@@ -49,7 +50,7 @@ Rules:
 - "icon" is ONE emoji that pictures the hanzi or its vocab word (e.g. 👨 for 父).
 - "explanation": one short, simple Chinese sentence a beginner can follow about what the hanzi means or how it is used, with a natural Korean translation.
 - "vocab": one common word with this hanzi (pinyin with tone marks, joined like "fùqīn"), its Korean meaning, and a short beginner example sentence using the word, with Korean translation.
-- "connections": 3 to 8 short lines showing how the hanzi relate (pairs, opposites, parts of other characters), each with Korean.
+- "connections": 3 to 8 short lines showing how the hanzi relate (pairs, opposites, parts of other characters). "zh" is read aloud by a Chinese voice, so write it as a natural spoken Chinese sentence with no Korean and no symbols like + or =, e.g. "父和母，是父母。" or "女加子，就是好！". Put the Korean only in "ko".
 - "intro" greets students and says what today's hanzi are about; "outro" invites them to review and says goodbye.
 - "title": short, Chinese then Korean, e.g. "家人汉字 12个 | 가족 한자 12자". "description": 2-3 sentences in Chinese and Korean listing the hanzi.
 - All Chinese is Mainland Mandarin, simplified characters. Keep sentences short and beginner-friendly.
@@ -77,13 +78,20 @@ def _parts(source_dir):
 
 def ask_gemini(request, api_key):
     """Send one generateContent request; return the reply text. Kept separate so tests can replace it."""
-    req = urllib.request.Request(URL.format(model=MODEL), data=json.dumps(request).encode(),
-                                 headers={"Content-Type": "application/json", "x-goog-api-key": api_key})
-    try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            reply = json.load(r)
-    except urllib.error.HTTPError as e:
-        raise LessonError(f"Gemini said {e.code}: {e.read().decode(errors='replace')[:300]}") from e
+    errors, reply = [], None
+    for model in MODELS:
+        req = urllib.request.Request(URL.format(model=model), data=json.dumps(request).encode(),
+                                     headers={"Content-Type": "application/json", "x-goog-api-key": api_key})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                reply = json.load(r)
+            break
+        except urllib.error.HTTPError as e:
+            errors.append(f"{model}: {e.code} {e.read().decode(errors='replace')[:200]}")
+            if e.code not in (404, 429, 503):  # only move on when the model is gone or busy
+                break
+    if reply is None:
+        raise LessonError("Gemini did not answer: " + " | ".join(errors))
     try:
         return reply["candidates"][0]["content"]["parts"][0]["text"]
     except (KeyError, IndexError) as e:

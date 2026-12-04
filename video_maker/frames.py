@@ -80,7 +80,9 @@ def _caption(img, zh, ko, given_pinyin=None):
     """Ruby caption at the bottom: pinyin above each hanzi, Korean underneath, on a dark box."""
     d = ImageDraw.Draw(img, "RGBA")
     hz_f, py_f, ko_f = _font(56), _font(30), _font(40)
-    pys = given_pinyin if given_pinyin and len(given_pinyin) == len(zh) else [p[0] for p in to_pinyin(zh)]
+    # errors=list keeps one entry per non-hanzi character, so pinyin stays lined up with the text.
+    pys = given_pinyin if given_pinyin and len(given_pinyin) == len(zh) else \
+        [p[0] for p in to_pinyin(zh, errors=lambda x: list(x))]
     cells = []
     for ch, py in zip(zh, pys):
         py = "" if py == ch else py  # punctuation has no pinyin
