@@ -1,0 +1,9 @@
+# Video maker (ticket #2). CPU-only install; see README.
+# MeloTTS crashes with torch 2.12 + torchaudio 2.11, so these are pinned (found in the prototype).
+torch==2.5.1
+torchaudio==2.5.1
+setuptools<70
+melotts @ git+https://github.com/myshell-ai/MeloTTS.git
+pypinyin>=0.50
+pillow>=10
+pytest>=8
