@@ -5,7 +5,7 @@ Turns material the creator uploads into short narrated videos that are published
 ## Language
 
 **Creator**:
-The one person who owns the YouTube channel and uploads **Source material**.
+The one person who owns the YouTube channel and uploads **Source material**: a Chinese teacher making lessons for Korean-speaking students.
 _Avoid_: User, account
 
 **Source material**:
@@ -20,6 +20,10 @@ _Avoid_: Backlog, list
 Where each piece of **Source material** goes, with its finished **Video**, once it has been uploaded.
 _Avoid_: History, processed
 
+**Lesson outline**:
+The usual shape of a **Video** made from a list of hanzi: intro, read each hanzi, related vocab, how the hanzi connect, quick review. About 5 minutes for 12 hanzi.
+_Avoid_: Template, format
+
 **Script**:
 The Chinese narration text written by AI from one piece of **Source material**, together with the **Video**'s title and description.
 _Avoid_: Text, transcript
@@ -28,7 +32,7 @@ _Avoid_: Text, transcript
 A widescreen slideshow, 1 to 3 minutes long, of the **Source material**'s pictures fading into each other (or **Text cards** when there are none), with an AI voice reading the **Script** and **Captions** on screen.
 
 **Caption**:
-The line of the **Script** being spoken, shown in hanzi with pinyin above each character.
+The line of the **Script** being spoken, shown in simplified hanzi with pinyin above each character and a Korean translation underneath.
 _Avoid_: Subtitle
 
 **Text card**:
