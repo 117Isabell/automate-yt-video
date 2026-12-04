@@ -3,7 +3,8 @@ Does a free, local Chinese voice (MeloTTS) over an ffmpeg slideshow look and sou
 
 Run:  python prototype/make_samples.py [pictures_folder]
 Out:  prototype/out/style_a_crossfade.mp4, style_b_zoom.mp4, style_c_text_cards.mp4
-Needs: ffmpeg, pip install git+https://github.com/myshell-ai/MeloTTS.git, python -m unidic download
+Needs: ffmpeg, pip install git+https://github.com/myshell-ai/MeloTTS.git pypinyin pillow, python -m unidic download
+Captions show pinyin above each hanzi (ruby style), drawn with Pillow and overlaid by ffmpeg.
 """
 import os, sys, glob, subprocess, wave, shutil
 
@@ -57,29 +58,55 @@ def placeholder_pictures(n):
         files.append(f)
     return files
 
-def esc(t):
-    return t.replace(":", r"\:").replace("'", r"\'")
-
-def caption(text, size=56):
-    return (f"drawtext=fontfile='{FONT}':text='{esc(text)}':fontcolor=white:fontsize={size}:"
-            f"box=1:boxcolor=black@0.55:boxborderw=24:x=(w-text_w)/2:y=h-text_h-90")
+def ruby_png(text, path, card=False):
+    """Draw hanzi with pinyin above each character onto a transparent 1920x1080 PNG."""
+    from PIL import Image, ImageDraw, ImageFont
+    from pypinyin import pinyin
+    hz_size, py_size = (84, 40) if card else (56, 32)
+    hz_font = ImageFont.truetype(FONT, hz_size)
+    py_font = ImageFont.truetype(FONT, py_size)
+    pys = [p[0] for p in pinyin(text)]
+    gap = 6
+    cells = []  # (hanzi, pinyin or '', cell width)
+    for ch, py in zip(text, pys):
+        show_py = py if py != ch else ""          # punctuation has no pinyin
+        w = max(hz_font.getlength(ch), py_font.getlength(show_py) if show_py else 0) + gap
+        cells.append((ch, show_py, w))
+    total = sum(c[2] for c in cells)
+    block_h = py_size + 8 + hz_size
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    x = (W - total) / 2
+    y = (H - block_h) / 2 if card else H - block_h - 90
+    if not card:  # dark box behind the caption, like the old style
+        pad = 24
+        d.rectangle([x - pad, y - pad, x + total + pad, y + block_h + pad], fill=(0, 0, 0, 140))
+    colour = (59, 47, 47, 255) if card else (255, 255, 255, 255)
+    py_colour = (140, 100, 70, 255) if card else (255, 225, 150, 255)
+    for ch, py, w in cells:
+        if py:
+            d.text((x + (w - py_font.getlength(py)) / 2, y), py, font=py_font, fill=py_colour)
+        d.text((x + (w - hz_font.getlength(ch)) / 2, y + py_size + 8), ch, font=hz_font, fill=colour)
+        x += w
+    img.save(path)
+    return path
 
 def clip(i, src, dur, style, text):
     f = os.path.join(WORK, f"{style}_{i}.mp4")
     frames = int(dur * 30)
-    if style == "c":  # text card: big centred line, no picture
-        vf = (f"drawtext=fontfile='{FONT}':text='{esc(text)}':fontcolor=0x3B2F2F:fontsize=84:"
-              f"x=(w-text_w)/2:y=(h-text_h)/2")
+    cap = ruby_png(text, os.path.join(WORK, f"cap_{style}_{i}.png"), card=(style == "c"))
+    if style == "c":  # text card: big centred line with pinyin, no picture
         sh("ffmpeg", "-y", "-f", "lavfi", "-i", f"color=c=0xF5EBDD:s={W}x{H}:d={dur}:r=30",
-           "-vf", vf, "-pix_fmt", "yuv420p", f)
+           "-i", cap, "-filter_complex", "[0][1]overlay=0:0", "-frames:v", str(frames), "-pix_fmt", "yuv420p", f)
         return f
     fit = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}"
     if style == "b":  # slow zoom (Ken Burns)
         vf = (f"{fit},scale={W*2}:{H*2},zoompan=z='min(zoom+0.0008,1.15)':d={frames}:"
-              f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps=30,{caption(text)}")
+              f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps=30")
     else:             # plain picture with fade in/out
-        vf = f"{fit},fps=30,fade=t=in:d=0.4,fade=t=out:st={max(dur-0.4,0)}:d=0.4,{caption(text)}"
-    sh("ffmpeg", "-y", "-loop", "1", "-t", str(dur), "-i", src, "-vf", vf,
+        vf = f"{fit},fps=30,fade=t=in:d=0.4,fade=t=out:st={max(dur-0.4,0)}:d=0.4"
+    sh("ffmpeg", "-y", "-loop", "1", "-t", str(dur), "-i", src, "-i", cap,
+       "-filter_complex", f"[0]{vf}[bg];[bg][1]overlay=0:0",
        "-frames:v", str(frames), "-pix_fmt", "yuv420p", f)
     return f
 
