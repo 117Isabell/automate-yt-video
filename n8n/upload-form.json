@@ -1,0 +1,164 @@
+{
+  "name": "Lesson upload form",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Add a lesson to the queue",
+        "formDescription": "Upload a screenshot of a hanzi list, a PDF, a text file or some photos. It joins the queue and becomes a video on a weekday at 9:00.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Material",
+              "fieldType": "file",
+              "multipleFiles": true,
+              "acceptFileTypes": ".png, .jpg, .jpeg, .webp, .pdf, .txt, .md",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Short name",
+              "placeholder": "e.g. family",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Note",
+              "fieldType": "textarea",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Added to the queue. Thank you!"
+            }
+          },
+          "path": "lesson-upload"
+        }
+      },
+      "id": "7d1a6f0e-0001-4a51-9b1f-000000000001",
+      "name": "Upload form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "5b2f7a8c-1c1e-4f53-9d0a-0f0e0d0c0b01"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One queue folder per upload, named by upload time (Budapest) so alphabetical order = oldest first.\nconst queue = $env.QUEUE_DIR;\nif (!queue) throw new Error('QUEUE_DIR is not set; start n8n with n8n/start.sh');\nconst form = $input.first();\nconst stamp = $now.setZone('Europe/Budapest').toFormat('yyyy-LL-dd_HHmmss');\nconst slug = String(form.json['Short name'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);\nconst folder = `${queue}/${stamp}${slug ? '_' + slug : ''}`;\nconst out = [];\nfor (const [key, file] of Object.entries(form.binary || {})) {\n  out.push({ json: { folder, fileName: file.fileName || key }, binary: { data: file } });\n}\nif (out.length === 0) throw new Error('No files were uploaded');\nconst note = String(form.json['Note'] || '').trim();\nif (note) {\n  const data = await this.helpers.prepareBinaryData(Buffer.from(note + '\\n', 'utf8'), 'note.txt', 'text/plain');\n  out.push({ json: { folder, fileName: 'note.txt' }, binary: { data } });\n}\nreturn out;"
+      },
+      "id": "7d1a6f0e-0002-4a51-9b1f-000000000002",
+      "name": "One item per file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=mkdir -p \"{{ $json.folder }}\""
+      },
+      "id": "7d1a6f0e-0004-4a51-9b1f-000000000004",
+      "name": "Make queue folder",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        480,
+        120
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "useDataOfInput": 1
+      },
+      "id": "7d1a6f0e-0005-4a51-9b1f-000000000005",
+      "name": "Wait for folder",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.folder }}/{{ $json.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "7d1a6f0e-0003-4a51-9b1f-000000000003",
+      "name": "Save to queue",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Upload form": {
+      "main": [
+        [
+          {
+            "node": "One item per file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per file": {
+      "main": [
+        [
+          {
+            "node": "Wait for folder",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Make queue folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make queue folder": {
+      "main": [
+        [
+          {
+            "node": "Wait for folder",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Wait for folder": {
+      "main": [
+        [
+          {
+            "node": "Save to queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Budapest"
+  },
+  "id": "LessonUploadForm01"
+}
