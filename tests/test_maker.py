@@ -34,3 +34,12 @@ def test_missing_field_is_reported_clearly(tmp_path):
     with pytest.raises(LessonError, match=r"hanzi\[2\].*vocab"):
         make_video(bad, tmp_path / "out", voice=ToneVoice())
     assert not (tmp_path / "out" / "video.mp4").exists()
+
+
+def test_captions_use_the_lesson_files_pinyin():
+    from video_maker.lesson import load_lesson
+    from video_maker.outline import build_outline
+    slides = {s.caption_zh: s for s in build_outline(load_lesson(LESSON)) if s.kind in ("hanzi", "vocab")}
+    assert slides["子"].caption_pinyin == ["zǐ"]          # pypinyin alone says "zi"
+    assert slides["父亲"].caption_pinyin == ["fù", "qīn"]
+    assert slides["女儿"].caption_pinyin == ["nǚ", "ér"]

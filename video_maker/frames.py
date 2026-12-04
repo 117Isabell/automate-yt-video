@@ -71,11 +71,11 @@ def _card(slide):
     return img
 
 
-def _caption(img, zh, ko):
+def _caption(img, zh, ko, given_pinyin=None):
     """Ruby caption at the bottom: pinyin above each hanzi, Korean underneath, on a dark box."""
     d = ImageDraw.Draw(img, "RGBA")
     hz_f, py_f, ko_f = _font(56), _font(30), _font(40)
-    pys = [p[0] for p in to_pinyin(zh)]
+    pys = given_pinyin if given_pinyin and len(given_pinyin) == len(zh) else [p[0] for p in to_pinyin(zh)]
     cells = []
     for ch, py in zip(zh, pys):
         py = "" if py == ch else py  # punctuation has no pinyin
@@ -100,6 +100,6 @@ def _caption(img, zh, ko):
 
 def draw_frame(slide, path):
     img = _card(slide)
-    _caption(img, slide.caption_zh, slide.caption_ko)
+    _caption(img, slide.caption_zh, slide.caption_ko, slide.caption_pinyin)
     img.convert("RGB").save(path)
     return path

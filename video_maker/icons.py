@@ -1,5 +1,6 @@
 """Free OpenMoji icons (CC BY-SA 4.0), downloaded once per emoji into a local cache."""
 import os
+import sys
 import urllib.request
 
 CREDIT = "Icons: OpenMoji (openmoji.org), CC BY-SA 4.0"
@@ -24,7 +25,8 @@ def icon_path(emoji):
     try:
         with urllib.request.urlopen(_URL.format(code=_code(emoji)), timeout=20) as r:
             data = r.read()
-    except Exception:
+    except Exception as e:
+        print(f"warning: no icon for {emoji!r} ({e}); drawing the card without it", file=sys.stderr)
         return None
     with open(path, "wb") as f:
         f.write(data)

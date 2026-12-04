@@ -9,6 +9,28 @@ class Slide:
     caption_zh: str      # Chinese caption line (pinyin is added when drawn)
     caption_ko: str      # Korean caption line
     data: dict = field(default_factory=dict)
+    caption_pinyin: list = None  # pinyin per character from the lesson file; None = work it out
+
+
+def _twice(text):
+    # Read twice so students can repeat after it.
+    return f"{text}。{text}。"
+
+
+def _split_pinyin(vocab):
+    """Per-character pinyin for a vocab word, using the lesson file's pinyin when it splits cleanly."""
+    from pypinyin import lazy_pinyin, Style
+    word = vocab["word"]
+    guess = lazy_pinyin(word, style=Style.TONE)
+    given = vocab["pinyin"].replace("'", " ").split()
+    if len(given) == len(word):
+        return given
+    # Joined pinyin like "fùqīn": split it at the syllable lengths of pypinyin's guess.
+    out, rest = [], vocab["pinyin"].replace(" ", "").replace("'", "")
+    for g in guess:
+        out.append(rest[:len(g)])
+        rest = rest[len(g):]
+    return out if not rest and len(out) == len(word) else None
 
 
 def build_outline(lesson):
@@ -16,11 +38,10 @@ def build_outline(lesson):
                     {"title": lesson["title"]})]
     for h in lesson["hanzi"]:
         c = h["char"]
-        # Read twice so students can repeat after it.
-        slides.append(Slide("hanzi", f"{c}。{c}。", c, h["ko"], h))
+        slides.append(Slide("hanzi", _twice(c), c, h["ko"], data=h, caption_pinyin=[h["pinyin"]]))
     for h in lesson["hanzi"]:
         v = h["vocab"]
-        slides.append(Slide("vocab", f"{v['word']}。{v['word']}。", v["word"], v["ko"], h))
+        slides.append(Slide("vocab", _twice(v["word"]), v["word"], v["ko"], data=h, caption_pinyin=_split_pinyin(v)))
     for line in lesson["connections"]:
         slides.append(Slide("connection", line["zh"], line["zh"], line["ko"]))
     chars = [h["char"] for h in lesson["hanzi"]]
