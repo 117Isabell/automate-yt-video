@@ -49,7 +49,7 @@ Rules:
 - "pinyin" uses tone marks (e.g. "fù"). "ko" is the Korean meaning and sound (훈음), e.g. "아버지 부"; copy it from the material when it is there.
 - "icon" is ONE emoji that pictures the hanzi or its vocab word (e.g. 👨 for 父).
 - "explanation": one short, simple Chinese sentence a beginner can follow about what the hanzi means or how it is used, with a natural Korean translation.
-- "vocab": one common word with this hanzi (pinyin with tone marks, joined like "fùqīn"), its Korean meaning, and a short beginner example sentence using the word, with Korean translation.
+- "vocab": one common word with this hanzi that fits the lesson's theme (e.g. for a family lesson, 家 → 家人, not 大家) (pinyin with tone marks, joined like "fùqīn"), its Korean meaning, and a short beginner example sentence using the word, with Korean translation.
 - "connections": 3 to 8 short lines showing how the hanzi relate (pairs, opposites, parts of other characters). "zh" is read aloud by a Chinese voice, so write it as a natural spoken Chinese sentence with no Korean and no symbols like + or =, e.g. "父和母，是父母。" or "女加子，就是好！". Put the Korean only in "ko".
 - "intro" greets students and says what today's hanzi are about; "outro" invites them to review and says goodbye.
 - "title": short, Chinese then Korean, e.g. "家人汉字 12个 | 가족 한자 12자". "description": 2-3 sentences in Chinese and Korean listing the hanzi.

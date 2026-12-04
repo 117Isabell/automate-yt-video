@@ -51,3 +51,17 @@ def test_each_vocab_word_gets_its_example_sentence():
     kinds = [s.kind for s in build_outline(load_lesson(LESSON))]
     assert kinds.count("example") == 12
     assert kinds[kinds.index("vocab") + 1] == "example"
+
+
+def test_long_card_text_fits_inside_the_frame(tmp_path):
+    from PIL import Image
+    from video_maker.frames import draw_frame
+    from video_maker.outline import Slide
+    long = "今天学到的汉字大家都掌握了吗？记得经常复习，我们下次见！"
+    path = draw_frame(Slide("outro", long, long, "다음에 만나요!"), tmp_path / "f.png")
+    img = Image.open(path).convert("RGB")
+    bg = img.getpixel((5, 5))
+    # Nothing drawn in the outer 100 px on either side: the text was shrunk or wrapped.
+    for x in list(range(0, 100)) + list(range(1820, 1920)):
+        for y in range(200, 700, 10):
+            assert img.getpixel((x, y)) == bg

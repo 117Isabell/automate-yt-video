@@ -28,8 +28,21 @@ def _font(size):
     return ImageFont.truetype(_font_file(), size)
 
 
-def _center(d, text, font, y, fill):
-    d.text(((W - d.textlength(text, font=font)) / 2, y), text, font=font, fill=fill)
+def _center(d, text, font, y, fill, max_w=W - 240):
+    """Centre text; if it is too wide, shrink it, then split it over two lines at a punctuation mark."""
+    size = font.size
+    while d.textlength(text, font=font) > max_w and size > 60:
+        size -= 4
+        font = _font(size)
+    lines = [text]
+    if d.textlength(text, font=font) > max_w:
+        cut = max((i for i, c in enumerate(text[:-1]) if c in "，。！？、；：,!?" and i < len(text) * 0.7), default=len(text) // 2)
+        lines = [text[:cut + 1], text[cut + 1:]]
+        while max(d.textlength(t, font=font) for t in lines) > max_w and size > 32:
+            size -= 4
+            font = _font(size)
+    for i, t in enumerate(lines):
+        d.text(((W - d.textlength(t, font=font)) / 2, y + i * (size + 24)), t, font=font, fill=fill)
 
 
 def _paste_icon(img, emoji, box_size, xy):
