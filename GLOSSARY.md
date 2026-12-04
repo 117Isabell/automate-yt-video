@@ -29,7 +29,8 @@ The Chinese narration text written by AI from one piece of **Source material**, 
 _Avoid_: Text, transcript
 
 **Video**:
-A widescreen slideshow, 1 to 3 minutes long, of the **Source material**'s pictures fading into each other (or **Text cards** when there are none), with an AI voice reading the **Script** and **Captions** on screen.
+A widescreen slideshow, 1 to 3 minutes long, of the **Source material**'s pictures fading into each other (or **Text cards** when there are none), with an AI voice reading the **Script** and **Captions** on screen. A **Lesson outline** video runs about 5 minutes.
+_Avoid_: Clip, movie
 
 **Caption**:
 The line of the **Script** being spoken, shown in simplified hanzi with pinyin above each character and a Korean translation underneath.
@@ -38,7 +39,6 @@ _Avoid_: Subtitle
 **Text card**:
 A designed slide showing a hanzi or word from the **Script** with a matching free icon (OpenMoji), used when the **Source material** has no pictures.
 _Avoid_: Title card, text slide
-_Avoid_: Clip, movie
 
 **Daily run**:
 The scheduled job every weekday (Monday to Friday) at 9:00 Budapest time that takes the next item from the **Queue**, makes its **Video** and uploads it. It does nothing when the **Queue** is empty.
