@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Slide:
-    kind: str            # intro | hanzi | vocab | example | connection | review | outro
+    kind: str            # intro | hanzi | explain | vocab | example | connection | review | outro
     speech: str          # what the voice says (Chinese)
     caption_zh: str      # Chinese caption line (pinyin is added when drawn)
     caption_ko: str      # Korean caption line
@@ -39,6 +39,9 @@ def build_outline(lesson):
     for h in lesson["hanzi"]:
         c = h["char"]
         slides.append(Slide("hanzi", _twice(c), c, h["ko"], data=h, caption_pinyin=[h["pinyin"]]))
+        if h["explanation"]:
+            ex = h["explanation"]
+            slides.append(Slide("explain", ex["zh"], ex["zh"], ex["ko"], data=h))
     for h in lesson["hanzi"]:
         v = h["vocab"]
         slides.append(Slide("vocab", _twice(v["word"]), v["word"], v["ko"], data=h, caption_pinyin=_split_pinyin(v)))

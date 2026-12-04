@@ -46,7 +46,7 @@ def _card(slide):
     k, data = slide.kind, slide.data
     if k == "intro":
         _center(d, data["title"], _font(64), 360, INK)
-    elif k == "hanzi":
+    elif k in ("hanzi", "explain"):  # the explanation keeps the hanzi card on screen
         _paste_icon(img, data.get("icon"), 260, (300, 250))
         d.text((700, 150), data["char"], font=_font(380), fill=INK)
         d.text((1180, 250), data["pinyin"], font=_font(90), fill=ACCENT)
