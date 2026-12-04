@@ -46,6 +46,7 @@ def load_lesson(path):
             "pinyin": _need(h, "pinyin", where),
             "ko": _need(h, "ko", where),
             "icon": h.get("icon") or None,
+            "explanation": _line(h["explanation"], f"{where}.explanation") if h.get("explanation") else None,
             "vocab": {
                 "word": _need(vocab, "word", f"{where}.vocab"),
                 "pinyin": _need(vocab, "pinyin", f"{where}.vocab"),

@@ -28,8 +28,21 @@ def _font(size):
     return ImageFont.truetype(_font_file(), size)
 
 
-def _center(d, text, font, y, fill):
-    d.text(((W - d.textlength(text, font=font)) / 2, y), text, font=font, fill=fill)
+def _center(d, text, font, y, fill, max_w=W - 240):
+    """Centre text; if it is too wide, shrink it, then split it over two lines at a punctuation mark."""
+    size = font.size
+    while d.textlength(text, font=font) > max_w and size > 60:
+        size -= 4
+        font = _font(size)
+    lines = [text]
+    if d.textlength(text, font=font) > max_w:
+        cut = max((i for i, c in enumerate(text[:-1]) if c in "，。！？、；：,!?" and i < len(text) * 0.7), default=len(text) // 2)
+        lines = [text[:cut + 1], text[cut + 1:]]
+        while max(d.textlength(t, font=font) for t in lines) > max_w and size > 32:
+            size -= 4
+            font = _font(size)
+    for i, t in enumerate(lines):
+        d.text(((W - d.textlength(t, font=font)) / 2, y + i * (size + 24)), t, font=font, fill=fill)
 
 
 def _paste_icon(img, emoji, box_size, xy):
@@ -46,7 +59,7 @@ def _card(slide):
     k, data = slide.kind, slide.data
     if k == "intro":
         _center(d, data["title"], _font(64), 360, INK)
-    elif k == "hanzi":
+    elif k in ("hanzi", "explain"):  # the explanation keeps the hanzi card on screen
         _paste_icon(img, data.get("icon"), 260, (300, 250))
         d.text((700, 150), data["char"], font=_font(380), fill=INK)
         d.text((1180, 250), data["pinyin"], font=_font(90), fill=ACCENT)
@@ -80,7 +93,9 @@ def _caption(img, zh, ko, given_pinyin=None):
     """Ruby caption at the bottom: pinyin above each hanzi, Korean underneath, on a dark box."""
     d = ImageDraw.Draw(img, "RGBA")
     hz_f, py_f, ko_f = _font(56), _font(30), _font(40)
-    pys = given_pinyin if given_pinyin and len(given_pinyin) == len(zh) else [p[0] for p in to_pinyin(zh)]
+    # errors=list keeps one entry per non-hanzi character, so pinyin stays lined up with the text.
+    pys = given_pinyin if given_pinyin and len(given_pinyin) == len(zh) else \
+        [p[0] for p in to_pinyin(zh, errors=lambda x: list(x))]
     cells = []
     for ch, py in zip(zh, pys):
         py = "" if py == ch else py  # punctuation has no pinyin
