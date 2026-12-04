@@ -25,7 +25,11 @@ The Chinese narration text written by AI from one piece of **Source material**, 
 _Avoid_: Text, transcript
 
 **Video**:
-A widescreen slideshow, 1 to 3 minutes long, of the **Source material**'s pictures (or **Text cards** when there are none) with an AI voice reading the **Script**.
+A widescreen slideshow, 1 to 3 minutes long, of the **Source material**'s pictures fading into each other (or **Text cards** when there are none), with an AI voice reading the **Script** and **Captions** on screen.
+
+**Caption**:
+The line of the **Script** being spoken, shown in hanzi with pinyin above each character.
+_Avoid_: Subtitle
 
 **Text card**:
 A slide showing a key line from the **Script**, used when the **Source material** has no pictures.
