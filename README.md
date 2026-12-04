@@ -78,6 +78,19 @@ Setup: put your settings in `.env` (git-ignored), then start n8n with `./n8n/sta
 GEMINI_API_KEY=...
 VIDEO_MAKER_PYTHON=/home/you/automate-yt-video/.venv/bin/python   # the Python with MeloTTS installed
 FFMPEG_DIR=/home/you/automate-yt-video/bin                         # only if ffmpeg isn't installed system-wide
+NOTIFY_EMAIL=you@example.com                                       # where the "video waiting" email goes
 ```
+
+### YouTube upload and email
+
+After the video is made, the run uploads it to YouTube as **Private** (category Education) with Gemini's title and description, emails you a link to review it in YouTube Studio, and only then moves the item to `done/`. If the upload fails, the item stays in the queue and its finished video is reused next time.
+
+One-time Google setup (free):
+
+1. In [Google Cloud](https://console.cloud.google.com) create a project and enable **YouTube Data API v3** and **Gmail API**.
+2. **OAuth consent screen**: External, add yourself as a test user.
+3. **Clients → Create client → Web application**, redirect URI `http://localhost:5678/rest/oauth2-credential/callback`.
+4. In n8n, add **YouTube OAuth2 API** and **Gmail OAuth2 API** credentials with that client ID and secret, sign in with the channel's Google account, and pick them on the *Upload to YouTube* and *Email me* nodes.
+5. In Testing mode Google asks you to sign in again every 7 days. Switching the consent screen to *In production* (no review needed for your own use) stops that; you'll see an "unverified app" warning when signing in.
 
 Your laptop must be on and awake at 9:00. A 5-minute lesson can take several minutes to make.

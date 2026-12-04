@@ -52,8 +52,9 @@ def make_next(queue_dir, voice=None, ask_gemini=None):
         os.replace(partial, out)
     with open(os.path.join(out, "title.txt"), encoding="utf-8") as f:
         title = f.read()
-    return {"status": "made", "item": item, "video": video, "title": title,
-            "description_file": os.path.join(out, "description.txt")}
+    with open(os.path.join(out, "description.txt"), encoding="utf-8") as f:
+        description = f.read()
+    return {"status": "made", "item": item, "video": video, "title": title[:100], "description": description[:5000]}
 
 
 def archive(item, done_dir):

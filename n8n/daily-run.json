@@ -3,13 +3,23 @@
   "nodes": [
     {
       "parameters": {
-        "rule": { "interval": [ { "field": "cronExpression", "expression": "0 9 * * 1-5" } ] }
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * 1-5"
+            }
+          ]
+        }
       },
       "id": "a1b2c3d4-0001-4e5f-8a9b-000000000001",
       "name": "Weekdays 9:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [0, 0]
+      "position": [
+        0,
+        0
+      ]
     },
     {
       "parameters": {},
@@ -17,7 +27,10 @@
       "name": "Run now (test)",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
-      "position": [0, 200]
+      "position": [
+        0,
+        200
+      ]
     },
     {
       "parameters": {
@@ -27,7 +40,10 @@
       "name": "Make next video",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [260, 100]
+      "position": [
+        260,
+        100
+      ]
     },
     {
       "parameters": {
@@ -37,18 +53,28 @@
       "name": "Read result",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [500, 100]
+      "position": [
+        500,
+        100
+      ]
     },
     {
       "parameters": {
         "conditions": {
-          "options": { "caseSensitive": true, "typeValidation": "strict", "version": 2 },
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
           "conditions": [
             {
               "id": "c0ffee00-0000-4000-8000-000000000001",
               "leftValue": "={{ $json.status }}",
               "rightValue": "made",
-              "operator": { "type": "string", "operation": "equals" }
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
             }
           ],
           "combinator": "and"
@@ -59,27 +85,178 @@
       "name": "Video made?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
-      "position": [740, 100]
+      "position": [
+        740,
+        100
+      ]
     },
     {
       "parameters": {
-        "command": "=cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily archive \"{{ $json.item }}\""
+        "command": "=cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily archive \"{{ $('Read result').item.json.item }}\""
       },
       "id": "a1b2c3d4-0006-4e5f-8a9b-000000000006",
       "name": "Move to done",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
-      "position": [1000, 0]
+      "position": [
+        1720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $json.video }}",
+        "options": {}
+      },
+      "id": "a1b2c3d4-0007-4e5f-8a9b-000000000007",
+      "name": "Read video file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Read result').item.json.title }}",
+        "regionCode": "HU",
+        "categoryId": "27",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Read result').item.json.description }}",
+          "privacyStatus": "private",
+          "defaultLanguage": "zh-CN",
+          "notifySubscribers": false
+        }
+      },
+      "id": "a1b2c3d4-0008-4e5f-8a9b-000000000008",
+      "name": "Upload to YouTube (Private)",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        1240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.NOTIFY_EMAIL }}",
+        "subject": "=New lesson video waiting: {{ $('Read result').item.json.title }}",
+        "emailType": "text",
+        "message": "=Your new lesson video was uploaded to YouTube as Private.\n\nTitle: {{ $('Read result').item.json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $json.id }}/edit\n\n(automate-yt-video, weekday 9:00 run)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "a1b2c3d4-0009-4e5f-8a9b-000000000009",
+      "name": "Email me",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1480,
+        0
+      ],
+      "webhookId": "7f6e5d4c-0000-4000-8000-0000000000e1"
     }
   ],
   "connections": {
-    "Weekdays 9:00": { "main": [[{ "node": "Make next video", "type": "main", "index": 0 }]] },
-    "Run now (test)": { "main": [[{ "node": "Make next video", "type": "main", "index": 0 }]] },
-    "Make next video": { "main": [[{ "node": "Read result", "type": "main", "index": 0 }]] },
-    "Read result": { "main": [[{ "node": "Video made?", "type": "main", "index": 0 }]] },
-    "Video made?": { "main": [[{ "node": "Move to done", "type": "main", "index": 0 }], []] }
+    "Weekdays 9:00": {
+      "main": [
+        [
+          {
+            "node": "Make next video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (test)": {
+      "main": [
+        [
+          {
+            "node": "Make next video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make next video": {
+      "main": [
+        [
+          {
+            "node": "Read result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read result": {
+      "main": [
+        [
+          {
+            "node": "Video made?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Video made?": {
+      "main": [
+        [
+          {
+            "node": "Read video file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read video file": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube (Private)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to YouTube (Private)": {
+      "main": [
+        [
+          {
+            "node": "Email me",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email me": {
+      "main": [
+        [
+          {
+            "node": "Move to done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
-  "settings": { "executionOrder": "v1", "timezone": "Europe/Budapest" },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Budapest"
+  },
   "id": "DailyRunWeekdays01"
 }

@@ -25,6 +25,7 @@ def test_oldest_item_is_made_then_archived(tmp_path):
     q = _queue(tmp_path, "2026-12-05_090000_b", "2026-12-04_120000_a")
     made = make_next(q, voice=ToneVoice(), ask_gemini=lambda req, key: REPLY)
     assert made["status"] == "made" and made["item"].endswith("2026-12-04_120000_a")
+    assert "OpenMoji" in made["description"]
     assert made["title"] and (q / "2026-12-04_120000_a" / "_out" / "video.mp4").exists()
     done = archive(made["item"], tmp_path / "done")
     assert not (q / "2026-12-04_120000_a").exists()
