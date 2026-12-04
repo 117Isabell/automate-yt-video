@@ -50,6 +50,7 @@ def load_lesson(path):
                 "word": _need(vocab, "word", f"{where}.vocab"),
                 "pinyin": _need(vocab, "pinyin", f"{where}.vocab"),
                 "ko": _need(vocab, "ko", f"{where}.vocab"),
+                "example": _line(vocab["example"], f"{where}.vocab.example") if vocab.get("example") else None,
             },
         })
     return lesson

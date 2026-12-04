@@ -58,6 +58,11 @@ def _card(slide):
         _paste_icon(img, data.get("icon"), 220, (250, 260))
         d.text((560, 220), v["word"], font=_font(220), fill=INK)
         d.text((560, 470), f"{v['pinyin']}   ·   {v['ko']}", font=_font(70), fill=ACCENT)
+    elif k == "example":
+        v = data["vocab"]
+        _paste_icon(img, data.get("icon"), 160, (W // 2 - 80, 120))
+        _center(d, v["example"]["zh"], _font(96), 330, INK)
+        _center(d, v["word"], _font(60), 480, ACCENT)
     elif k == "review":
         f = _font(150)
         chars = data["chars"]

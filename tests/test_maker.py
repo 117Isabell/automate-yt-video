@@ -43,3 +43,11 @@ def test_captions_use_the_lesson_files_pinyin():
     assert slides["子"].caption_pinyin == ["zǐ"]          # pypinyin alone says "zi"
     assert slides["父亲"].caption_pinyin == ["fù", "qīn"]
     assert slides["女儿"].caption_pinyin == ["nǚ", "ér"]
+
+
+def test_each_vocab_word_gets_its_example_sentence():
+    from video_maker.lesson import load_lesson
+    from video_maker.outline import build_outline
+    kinds = [s.kind for s in build_outline(load_lesson(LESSON))]
+    assert kinds.count("example") == 12
+    assert kinds[kinds.index("vocab") + 1] == "example"
