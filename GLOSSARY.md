@@ -24,6 +24,10 @@ _Avoid_: History, processed
 The usual shape of a **Video** made from a list of hanzi: intro, read each hanzi, related vocab, how the hanzi connect, quick review. About 5 minutes for 12 hanzi.
 _Avoid_: Template, format
 
+**Lesson file**:
+The structured version of one lesson (each hanzi with its pinyin, Korean meaning and sound, icon and vocab word, plus intro, connections and outro lines) from which a **Video** is made. Written by AI from **Source material**, or by hand.
+_Avoid_: Lesson JSON, input file
+
 **Script**:
 The Chinese narration text written by AI from one piece of **Source material**, together with the **Video**'s title and description.
 _Avoid_: Text, transcript
