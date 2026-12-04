@@ -2,6 +2,6 @@ out/
 __pycache__/
 .venv/
 .pytest_cache/
+.env
 queue/
 done/
-.env
