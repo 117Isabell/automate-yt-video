@@ -25,5 +25,11 @@ if [ "$NODE_MAJOR" -lt 22 ]; then
   echo "Fix: nvm install 24 && nvm alias default 24   (then run this script again)" >&2
   exit 1
 fi
-echo "Starting n8n with Node $(node -v). The first start downloads n8n and can take several minutes."
+# Prefer an installed n8n (npm install -g n8n@2): it starts in seconds. npx re-checks and may re-download every time.
+if command -v n8n >/dev/null 2>&1; then
+  echo "Starting n8n $(n8n --version 2>/dev/null) with Node $(node -v)..."
+  exec n8n start
+fi
+echo "Starting n8n with Node $(node -v) via npx. The first start downloads n8n and can take several minutes."
+echo "Tip: run 'npm install -g n8n@2' once so later starts are quick."
 exec npx --yes n8n@2 start
