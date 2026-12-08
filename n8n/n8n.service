@@ -1,0 +1,12 @@
+[Unit]
+Description=n8n for automate-yt-video (starts at login)
+
+[Service]
+Environment=HOME=%h
+WorkingDirectory=%h/automate-yt-video
+ExecStart=/bin/bash %h/automate-yt-video/n8n/start.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
