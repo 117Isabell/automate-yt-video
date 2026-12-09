@@ -122,3 +122,16 @@ def test_run_now_ignores_the_schedule(tmp_path, monkeypatch):
     _fake_maker(monkeypatch, calls)
     q = _queue(tmp_path, "2026-12-04_120000_a")
     assert scheduled_next(q, tmp_path / "done", now=SAT_1100, any_time=True)["status"] == "made"
+
+
+def test_a_second_run_while_one_is_making_a_video_is_turned_away(tmp_path, monkeypatch):
+    # Two Run now clicks a few minutes apart used to clear each other's half-made files.
+    q, done = _queue(tmp_path, "2026-12-08_172434"), tmp_path / "done"
+    second = []
+
+    def slow_maker(queue_dir, **kw):
+        second.append(scheduled_next(q, done, now=TUE_1100, any_time=True))
+        return {"status": "made", "item": "x"}
+    monkeypatch.setattr("video_maker.daily.make_next", slow_maker)
+    assert scheduled_next(q, done, now=TUE_1100, any_time=True)["status"] == "made"
+    assert second == [{"status": "busy", "reason": "another run is still making a video"}]

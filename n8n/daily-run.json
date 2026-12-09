@@ -50,7 +50,7 @@
     },
     {
       "parameters": {
-        "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next"
+        "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next 2> \"$DONE_DIR/last-run.log\" || { tail -n 30 \"$DONE_DIR/last-run.log\" >&2; exit 1; }"
       },
       "id": "a1b2c3d4-0003-4e5f-8a9b-000000000003",
       "name": "Make next video (if due)",
@@ -180,7 +180,7 @@
     },
     {
       "parameters": {
-        "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next --any-time"
+        "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next --any-time 2> \"$DONE_DIR/last-run.log\" || { tail -n 30 \"$DONE_DIR/last-run.log\" >&2; exit 1; }"
       },
       "id": "a1b2c3d4-0011-4e5f-8a9b-000000000011",
       "name": "Make next video (any time)",

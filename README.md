@@ -69,7 +69,7 @@ python -m video_maker.daily make-next    # oldest queue item -> its video, made 
 python -m video_maker.daily archive ITEM # move the item and its video to done/
 ```
 
-If the laptop is off or asleep at 9:00, the day's video is still made later that day. The flow asks at 9:00, then every hour until 23:00, whenever n8n starts, and when the flow is published. `make-next` only goes ahead when a run is due: a weekday, 9:00 or later, and no video uploaded yet today. So you never get two videos in one day. Which day's run started or finished is kept in `done/.daily-run.json`. **Run now (test)** ignores the check (`make-next --any-time`).
+If the laptop is off or asleep at 9:00, the day's video is still made later that day. The flow asks at 9:00, then every hour until 23:00, whenever n8n starts, and when the flow is published. `make-next` only goes ahead when a run is due: a weekday, 9:00 or later, and no video uploaded yet today. So you never get two videos in one day. Which day's run started or finished is kept in `done/.daily-run.json`. **Run now (test)** ignores the check (`make-next --any-time`). Only one run makes a video at a time: a run that starts while another is still making one stops with status `busy`. When making fails, n8n's error shows the last 30 lines of the log (the full log is `done/last-run.log`).
 
 - Empty queue: nothing happens. If you queue something later the same day, the next hourly check picks it up.
 - Any failure (Gemini down, a bad lesson): the item stays first in `queue/` and is tried again at the next hourly check. A run that started but never uploaded (for example the upload failed) is tried again after two hours. The error shows in n8n's **Executions** list.
