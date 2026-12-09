@@ -163,7 +163,7 @@
         "sendTo": "={{ $env.NOTIFY_EMAIL }}",
         "subject": "=New lesson video waiting: {{ $('Read result').item.json.title }}",
         "emailType": "text",
-        "message": "=Your new lesson video was uploaded to YouTube as Private.\n\nTitle: {{ $('Read result').item.json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').item.json.id }}/edit\n\n(automate-yt-video, daily run)",
+        "message": "=Your new lesson video was uploaded to YouTube as Private.\n\nTitle: {{ $('Read result').item.json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').item.json.uploadId }}/edit\n\n(automate-yt-video, daily run)",
         "options": {
           "appendAttribution": false
         }
