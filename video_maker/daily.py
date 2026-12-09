@@ -23,6 +23,8 @@ from .maker import make_video
 OUT = "_out"
 STATE = ".daily-run.json"  # in the Done archive: which day's run started or finished
 MAKING_LOCK = ".making.lock"  # held while a Video is being made
+UPLOADED = "uploaded.txt"  # in _out/ of a Done item: when its Video was uploaded
+KEEP_VIDEOS = timedelta(days=7)  # then the video.mp4 is deleted to save disk space
 START_HOUR = 9
 STALE_AFTER = timedelta(hours=2)  # a run that started this long ago and never finished is treated as crashed
 
@@ -145,7 +147,34 @@ def archive(item, done_dir, now=None):
     if os.path.exists(target):
         raise FileExistsError(f"{target} already exists")
     shutil.move(item, target)
-    return {"status": "archived", "done": target}
+    if os.path.isdir(os.path.join(target, OUT)):
+        with open(os.path.join(target, OUT, UPLOADED), "w", encoding="utf-8") as f:
+            f.write(now.isoformat(timespec="seconds") + "\n")
+    removed = prune_videos(done_dir, now)
+    return {"status": "archived", "done": target, "videos_removed": removed}
+
+
+def prune_videos(done_dir, now=None, keep=KEEP_VIDEOS):
+    """Delete the video.mp4 of lessons uploaded more than `keep` ago; YouTube has them, and they are big.
+
+    The screenshots, lesson file, title and description stay in the Done archive.
+    """
+    now = now or datetime.now()
+    removed = []
+    for name in sorted(os.listdir(done_dir)) if os.path.isdir(done_dir) else []:
+        out = os.path.join(done_dir, name, OUT)
+        video, stamp = os.path.join(out, "video.mp4"), os.path.join(out, UPLOADED)
+        if not os.path.isfile(video):
+            continue
+        try:
+            with open(stamp, encoding="utf-8") as f:
+                uploaded = datetime.fromisoformat(f.read().strip())
+        except (FileNotFoundError, ValueError):  # archived before this existed: go by when the video was made
+            uploaded = datetime.fromtimestamp(os.path.getmtime(video))
+        if now - uploaded > keep:
+            os.remove(video)
+            removed.append(name)
+    return removed
 
 
 def main(argv=None):

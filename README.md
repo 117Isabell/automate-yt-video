@@ -74,6 +74,7 @@ If the laptop is off or asleep at 9:00, the day's video is still made later that
 - Empty queue: nothing happens. If you queue something later the same day, the next hourly check picks it up.
 - Any failure (Gemini down, a bad lesson): the item stays first in `queue/` and is tried again at the next hourly check. A run that started but never uploaded (for example the upload failed) is tried again after two hours. The error shows in n8n's **Executions** list.
 - A video that was made but not uploaded is reused next time, so Gemini isn't asked again.
+- A week after upload, a lesson's `video.mp4` is deleted from `done/` to save disk space (YouTube has it). The screenshots, lesson file, title and description stay.
 
 Setup: put your settings in `.env` (git-ignored), then start n8n with `./n8n/start.sh` and import `n8n/daily-run.json`, then **Publish**:
 

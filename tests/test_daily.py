@@ -135,3 +135,24 @@ def test_a_second_run_while_one_is_making_a_video_is_turned_away(tmp_path, monke
     monkeypatch.setattr("video_maker.daily.make_next", slow_maker)
     assert scheduled_next(q, done, now=TUE_1100, any_time=True)["status"] == "made"
     assert second == [{"status": "busy", "reason": "another run is still making a video"}]
+
+
+def test_videos_are_deleted_a_week_after_upload_but_the_lesson_stays(tmp_path):
+    import os
+    done = tmp_path / "done"
+    old, new = done / "2026-12-01_a" / "_out", done / "2026-12-08_b" / "_out"
+    for out in (old, new):
+        out.mkdir(parents=True)
+        (out / "video.mp4").write_bytes(b"x")
+        (out / "title.txt").write_text("t")
+    (old / "uploaded.txt").write_text("2026-12-01T10:00:00\n")
+    (new / "uploaded.txt").write_text("2026-12-08T10:00:00\n")
+    q = _queue(tmp_path, "2026-12-09_c")
+    (q / "2026-12-09_c" / "_out").mkdir()
+    (q / "2026-12-09_c" / "_out" / "video.mp4").write_bytes(b"x")
+    result = archive(str(q / "2026-12-09_c"), done, now=datetime(2026, 12, 9, 10, 0))
+    assert result["videos_removed"] == ["2026-12-01_a"]
+    assert not (old / "video.mp4").exists() and (old / "title.txt").exists()
+    assert (new / "video.mp4").exists() and (done / "2026-12-09_c" / "_out" / "video.mp4").exists()
+    assert (done / "2026-12-09_c" / "_out" / "uploaded.txt").read_text().startswith("2026-12-09T10:00")
+    assert os.path.exists(done / "2026-12-09_c" / "hanzi.txt")
