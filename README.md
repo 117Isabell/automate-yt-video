@@ -51,7 +51,8 @@ See `lessons/family.json`. Each hanzi has `char` (simplified), optional `traditi
 
 n8n runs directly with Node on your laptop, no Docker (see `docs/adr/0003-n8n-without-docker.md`). It needs **Node 24**.
 
-1. Start it: `./n8n/start.sh`, then open http://localhost:5678 and create your local n8n account the first time.
+1. Install Node 24 and n8n once (no sudo): `nvm install 24 && nvm alias default 24 && npm install -g n8n@2`. Without the install, `start.sh` falls back to `npx`, which can sit silently for minutes.
+   Start it: `./n8n/start.sh`, then open http://localhost:5678 and create your local n8n account the first time.
 2. Import the flow: in n8n, **Workflows → Import from file →** `n8n/upload-form.json`. Then click **Publish**.
 3. Open the form: http://localhost:5678/form/lesson-upload
 
@@ -78,6 +79,33 @@ Setup: put your settings in `.env` (git-ignored), then start n8n with `./n8n/sta
 GEMINI_API_KEY=...
 VIDEO_MAKER_PYTHON=/home/you/automate-yt-video/.venv/bin/python   # the Python with MeloTTS installed
 FFMPEG_DIR=/home/you/automate-yt-video/bin                         # only if ffmpeg isn't installed system-wide
+NOTIFY_EMAIL=you@example.com                                       # where the "video waiting" email goes
 ```
 
-Your laptop must be on and awake at 9:00. A 5-minute lesson can take several minutes to make.
+### YouTube upload and email
+
+After the video is made, the run uploads it to YouTube as **Private** (category Education) with Gemini's title and description, emails you a link to review it in YouTube Studio, and only then moves the item to `done/`. If the upload fails, the item stays in the queue and its finished video is reused next time.
+
+One-time Google setup (free):
+
+1. In [Google Cloud](https://console.cloud.google.com) create a project and enable **YouTube Data API v3** and **Gmail API**.
+2. **OAuth consent screen**: External, add yourself as a test user.
+3. **Clients → Create client → Web application**, redirect URI `http://localhost:5678/rest/oauth2-credential/callback`.
+4. In n8n (**+ → Credential**), add **YouTube OAuth2 API** and **Gmail OAuth2 API** credentials with that client ID and secret, and pick them on the *Upload to YouTube* and *Email me* nodes. When signing in for YouTube, Google asks you to choose your account or a brand account: pick the channel the lessons go to (a channel that belongs to the Google account itself is listed under your own name). For Gmail, pick your own account.
+5. In Testing mode Google asks you to sign in again every 7 days. Switching the consent screen to *In production* (no review needed for your own use) stops that; you'll see an "unverified app" warning when signing in.
+
+Test with the big **Execute workflow** button. The small ▶ on a single node runs only up to that node, so nothing gets uploaded.
+
+Your laptop must be on and awake at 9:00. A 5-minute lesson can take several minutes to make. If a 9:00 run was missed, click **Execute workflow** once.
+
+### Start n8n at login
+
+`n8n/n8n.service` is a systemd user service that runs `start.sh` whenever you log in:
+
+```bash
+mkdir -p ~/.config/systemd/user && cp n8n/n8n.service ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now n8n.service
+systemctl --user status n8n           # is it running?
+journalctl --user -u n8n -n 50        # its log
+systemctl --user disable --now n8n    # turn auto-start off
+```
