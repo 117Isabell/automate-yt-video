@@ -1,10 +1,11 @@
 import json
 import shutil
+from datetime import datetime
 
 import pytest
 
 from video_maker import LessonError
-from video_maker.daily import archive, make_next
+from video_maker.daily import archive, make_next, scheduled_next
 from video_maker.voice import ToneVoice
 
 REPLY = open("tests/fixtures/gemini_family_reply.json", encoding="utf-8").read()
@@ -48,3 +49,76 @@ def test_a_video_from_an_earlier_failed_day_is_reused(tmp_path):
     make_next(q, voice=ToneVoice(), ask_gemini=lambda req, key: REPLY)
     again = make_next(q, voice=ToneVoice(), ask_gemini=lambda req, key: pytest.fail("Gemini called again"))
     assert again["status"] == "made"
+
+
+# Catching up a missed 9:00: n8n asks hourly and at start-up; only the first due ask makes a video that day.
+TUE_0830 = datetime(2026, 12, 8, 8, 30)
+TUE_1100 = datetime(2026, 12, 8, 11, 0)
+SAT_1100 = datetime(2026, 12, 12, 11, 0)
+
+
+def _fake_maker(monkeypatch, calls):
+    def fake(queue_dir, **kw):
+        calls.append(queue_dir)
+        return {"status": "made", "item": "x"}
+    monkeypatch.setattr("video_maker.daily.make_next", fake)
+
+
+def test_not_due_before_nine_or_at_the_weekend(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q = _queue(tmp_path, "2026-12-04_120000_a")
+    assert scheduled_next(q, tmp_path / "done", now=TUE_0830)["reason"] == "before 9:00"
+    assert scheduled_next(q, tmp_path / "done", now=SAT_1100)["reason"] == "weekend"
+    assert calls == []
+
+
+def test_a_late_start_makes_the_video_once_that_day(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q, done = _queue(tmp_path, "2026-12-04_120000_a", "2026-12-05_120000_b"), tmp_path / "done"
+    assert scheduled_next(q, done, now=TUE_1100)["status"] == "made"
+    # the hourly check while the first run is still making or uploading
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 12, 0))["reason"] == "today's run is still going"
+    archive(str(q / "2026-12-04_120000_a"), done, now=datetime(2026, 12, 8, 12, 10))
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 23, 0))["reason"] == "today's video is already uploaded"
+    assert len(calls) == 1
+    # the next weekday goes ahead as normal
+    assert scheduled_next(q, done, now=datetime(2026, 12, 9, 9, 0))["status"] == "made"
+
+
+def test_a_failed_run_is_tried_again_at_the_next_check(tmp_path, monkeypatch):
+    def broken(queue_dir, **kw):
+        raise LessonError("Gemini is down")
+    monkeypatch.setattr("video_maker.daily.make_next", broken)
+    q, done = _queue(tmp_path, "2026-12-04_120000_a"), tmp_path / "done"
+    with pytest.raises(LessonError):
+        scheduled_next(q, done, now=TUE_1100)
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 12, 0))["status"] == "made"
+
+
+def test_a_run_that_never_finished_is_retried_after_two_hours(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q, done = _queue(tmp_path, "2026-12-04_120000_a"), tmp_path / "done"
+    scheduled_next(q, done, now=TUE_1100)  # e.g. the upload failed, so nothing was archived
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 13, 0))["status"] == "made"
+    assert len(calls) == 2
+
+
+def test_an_empty_queue_does_not_use_up_the_day(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q, done = tmp_path / "queue", tmp_path / "done"
+    assert scheduled_next(q, done, now=TUE_1100) == {"status": "empty"}
+    _queue(tmp_path, "2026-12-08_140000_a")  # queued in the afternoon
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 15, 0))["status"] == "made"
+
+
+def test_run_now_ignores_the_schedule(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q = _queue(tmp_path, "2026-12-04_120000_a")
+    assert scheduled_next(q, tmp_path / "done", now=SAT_1100, any_time=True)["status"] == "made"

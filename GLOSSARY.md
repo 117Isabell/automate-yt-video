@@ -45,7 +45,7 @@ A designed slide showing a hanzi or word from the **Script** with a matching fre
 _Avoid_: Title card, text slide
 
 **Daily run**:
-The scheduled job every weekday (Monday to Friday) at 9:00 Budapest time that takes the next item from the **Queue**, makes its **Video** and uploads it. It does nothing when the **Queue** is empty.
+The scheduled job every weekday (Monday to Friday) at 9:00 Budapest time that takes the next item from the **Queue**, makes its **Video** and uploads it. If 9:00 is missed (laptop off), it runs at the first chance later that day, but never makes two **Videos** in one day. It does nothing when the **Queue** is empty.
 _Avoid_: Cron, job, publish
 
 **Private upload**:

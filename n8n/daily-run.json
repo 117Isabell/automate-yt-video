@@ -1,5 +1,5 @@
 {
-  "name": "Daily run (weekdays 9:00)",
+  "name": "Daily run (weekdays, 9:00 or first chance after)",
   "nodes": [
     {
       "parameters": {
@@ -7,13 +7,13 @@
           "interval": [
             {
               "field": "cronExpression",
-              "expression": "0 9 * * 1-5"
+              "expression": "0 9-23 * * 1-5"
             }
           ]
         }
       },
       "id": "a1b2c3d4-0001-4e5f-8a9b-000000000001",
-      "name": "Weekdays 9:00",
+      "name": "Weekdays 9:00, then hourly",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
       "position": [
@@ -29,7 +29,23 @@
       "typeVersion": 1,
       "position": [
         0,
-        200
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "events": [
+          "init",
+          "activate"
+        ]
+      },
+      "id": "a1b2c3d4-0010-4e5f-8a9b-000000000010",
+      "name": "When n8n starts or flow is published",
+      "type": "n8n-nodes-base.n8nTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        150
       ]
     },
     {
@@ -37,13 +53,14 @@
         "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next"
       },
       "id": "a1b2c3d4-0003-4e5f-8a9b-000000000003",
-      "name": "Make next video",
+      "name": "Make next video (if due)",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
         260,
-        100
-      ]
+        0
+      ],
+      "notes": "Goes ahead only on a weekday from 9:00 when no video was uploaded yet today. Otherwise it prints status not-due and the run stops."
     },
     {
       "parameters": {
@@ -99,7 +116,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1720,
+        1480,
         0
       ]
     },
@@ -146,7 +163,7 @@
         "sendTo": "={{ $env.NOTIFY_EMAIL }}",
         "subject": "=New lesson video waiting: {{ $('Read result').item.json.title }}",
         "emailType": "text",
-        "message": "=Your new lesson video was uploaded to YouTube as Private.\n\nTitle: {{ $('Read result').item.json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $json.id }}/edit\n\n(automate-yt-video, weekday 9:00 run)",
+        "message": "=Your new lesson video was uploaded to YouTube as Private.\n\nTitle: {{ $('Read result').item.json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').item.json.id }}/edit\n\n(automate-yt-video, daily run)",
         "options": {
           "appendAttribution": false
         }
@@ -156,40 +173,31 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1480,
+        1720,
         0
       ],
       "webhookId": "7f6e5d4c-0000-4000-8000-0000000000e1"
+    },
+    {
+      "parameters": {
+        "command": "cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.daily make-next --any-time"
+      },
+      "id": "a1b2c3d4-0011-4e5f-8a9b-000000000011",
+      "name": "Make next video (any time)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        260,
+        300
+      ]
     }
   ],
   "connections": {
-    "Weekdays 9:00": {
-      "main": [
-        [
-          {
-            "node": "Make next video",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
     "Run now (test)": {
       "main": [
         [
           {
-            "node": "Make next video",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Make next video": {
-      "main": [
-        [
-          {
-            "node": "Read result",
+            "node": "Make next video (any time)",
             "type": "main",
             "index": 0
           }
@@ -234,6 +242,50 @@
       "main": [
         [
           {
+            "node": "Move to done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekdays 9:00, then hourly": {
+      "main": [
+        [
+          {
+            "node": "Make next video (if due)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make next video (if due)": {
+      "main": [
+        [
+          {
+            "node": "Read result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make next video (any time)": {
+      "main": [
+        [
+          {
+            "node": "Read result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move to done": {
+      "main": [
+        [
+          {
             "node": "Email me",
             "type": "main",
             "index": 0
@@ -241,11 +293,11 @@
         ]
       ]
     },
-    "Email me": {
+    "When n8n starts or flow is published": {
       "main": [
         [
           {
-            "node": "Move to done",
+            "node": "Make next video (if due)",
             "type": "main",
             "index": 0
           }
