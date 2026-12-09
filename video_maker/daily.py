@@ -22,6 +22,7 @@ from .maker import make_video
 
 OUT = "_out"
 STATE = ".daily-run.json"  # in the Done archive: which day's run started or finished
+MAKING_LOCK = ".making.lock"  # held while a Video is being made
 START_HOUR = 9
 STALE_AFTER = timedelta(hours=2)  # a run that started this long ago and never finished is treated as crashed
 
@@ -80,21 +81,31 @@ def not_due(done_dir, now):
 
 
 def scheduled_next(queue_dir, done_dir, now=None, any_time=False, **maker_args):
-    """make_next, but only when a run is due; the day is claimed first so overlapping runs can't make two."""
+    """make_next, but only when a run is due; the day is claimed first so overlapping runs can't make two.
+
+    Whatever started it (the schedule, n8n starting, or Run now), only one run makes a Video at a time:
+    a second run that starts meanwhile returns "busy" instead of clearing the first one's half-made files.
+    """
     now = now or datetime.now()
-    with _locked(done_dir):
-        reason = None if any_time else not_due(done_dir, now)
-        if reason:
-            return {"status": "not-due", "reason": reason}
-        if oldest_item(queue_dir) is None:  # nothing claimed, so something queued later today still goes out
-            return {"status": "empty"}
-        _write_state(done_dir, {"date": now.date().isoformat(), "started": now.isoformat(timespec="seconds")})
-    try:
-        return make_next(queue_dir, **maker_args)
-    except BaseException:
+    os.makedirs(done_dir, exist_ok=True)
+    with open(os.path.join(done_dir, MAKING_LOCK), "w") as making:
+        try:
+            fcntl.flock(making, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {"status": "busy", "reason": "another run is still making a video"}
         with _locked(done_dir):
-            _write_state(done_dir, {})  # let the next hourly check try again
-        raise
+            reason = None if any_time else not_due(done_dir, now)
+            if reason:
+                return {"status": "not-due", "reason": reason}
+            if oldest_item(queue_dir) is None:  # nothing claimed, so something queued later today still goes out
+                return {"status": "empty"}
+            _write_state(done_dir, {"date": now.date().isoformat(), "started": now.isoformat(timespec="seconds")})
+        try:
+            return make_next(queue_dir, **maker_args)
+        except BaseException:
+            with _locked(done_dir):
+                _write_state(done_dir, {})  # let the next hourly check try again
+            raise
 
 
 def make_next(queue_dir, voice=None, ask_gemini=None):
