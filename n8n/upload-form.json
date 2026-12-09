@@ -4,7 +4,7 @@
     {
       "parameters": {
         "formTitle": "Add a lesson to the queue",
-        "formDescription": "Upload a screenshot of a hanzi list, a PDF, a text file or some photos. It joins the queue and becomes a video on a weekday at 9:00.",
+        "formDescription": "Upload screenshots of hanzi lists, a PDF, a text file or some photos. Each one joins the queue and becomes a video on a weekday at 9:00.",
         "formFields": {
           "values": [
             {
@@ -13,6 +13,21 @@
               "multipleFiles": true,
               "acceptFileTypes": ".png, .jpg, .jpeg, .webp, .pdf, .txt, .md",
               "requiredField": true
+            },
+            {
+              "fieldLabel": "Several files",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Each file is its own video"
+                  },
+                  {
+                    "option": "All files make one video"
+                  }
+                ]
+              },
+              "requiredField": false
             },
             {
               "fieldLabel": "Short name",
@@ -48,7 +63,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// One queue folder per upload, named by upload time (Budapest) so alphabetical order = oldest first.\nconst queue = $env.QUEUE_DIR;\nif (!queue) throw new Error('QUEUE_DIR is not set; start n8n with n8n/start.sh');\nconst form = $input.first();\nconst stamp = $now.setZone('Europe/Budapest').toFormat('yyyy-LL-dd_HHmmss');\nconst slug = String(form.json['Short name'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);\nconst folder = `${queue}/${stamp}${slug ? '_' + slug : ''}`;\nconst out = [];\nfor (const [key, file] of Object.entries(form.binary || {})) {\n  out.push({ json: { folder, fileName: file.fileName || key }, binary: { data: file } });\n}\nif (out.length === 0) throw new Error('No files were uploaded');\nconst note = String(form.json['Note'] || '').trim();\nif (note) {\n  const data = await this.helpers.prepareBinaryData(Buffer.from(note + '\\n', 'utf8'), 'note.txt', 'text/plain');\n  out.push({ json: { folder, fileName: 'note.txt' }, binary: { data } });\n}\nreturn out;"
+        "jsCode": "// One queue folder per lesson, named by upload time (Budapest) so alphabetical order = oldest first.\n// By default each uploaded file is its own lesson (one video each, in the order picked);\n// \"All files make one video\" keeps them together, e.g. several photos for one slideshow.\nconst queue = $env.QUEUE_DIR;\nif (!queue) throw new Error('QUEUE_DIR is not set; start n8n with n8n/start.sh');\nconst form = $input.first();\nconst stamp = $now.setZone('Europe/Budapest').toFormat('yyyy-LL-dd_HHmmss');\nconst slug = String(form.json['Short name'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);\nconst files = Object.entries(form.binary || {});\nif (files.length === 0) throw new Error('No files were uploaded');\nconst together = form.json['Several files'] === 'All files make one video' || files.length === 1;\nconst folderFor = (i) => `${queue}/${stamp}${together ? '' : '-' + String(i + 1).padStart(2, '0')}${slug ? '_' + slug : ''}`;\nconst folders = together ? [folderFor(0)] : files.map((_, i) => folderFor(i));\nconst out = files.map(([key, file], i) => ({\n  json: { folder: folderFor(together ? 0 : i), fileName: file.fileName || key, folders },\n  binary: { data: file },\n}));\nconst note = String(form.json['Note'] || '').trim();\nif (note) {\n  for (const folder of folders) {\n    const data = await this.helpers.prepareBinaryData(Buffer.from(note + '\\n', 'utf8'), 'note.txt', 'text/plain');\n    out.push({ json: { folder, fileName: 'note.txt', folders }, binary: { data } });\n  }\n}\nreturn out;"
       },
       "id": "7d1a6f0e-0002-4a51-9b1f-000000000002",
       "name": "One item per file",
@@ -61,10 +76,10 @@
     },
     {
       "parameters": {
-        "command": "=mkdir -p \"{{ $json.folder }}\""
+        "command": "=mkdir -p {{ $json.folders.map(f => JSON.stringify(f)).join(' ') }}"
       },
       "id": "7d1a6f0e-0004-4a51-9b1f-000000000004",
-      "name": "Make queue folder",
+      "name": "Make queue folders",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
@@ -125,20 +140,9 @@
             "index": 0
           },
           {
-            "node": "Make queue folder",
+            "node": "Make queue folders",
             "type": "main",
             "index": 0
-          }
-        ]
-      ]
-    },
-    "Make queue folder": {
-      "main": [
-        [
-          {
-            "node": "Wait for folder",
-            "type": "main",
-            "index": 1
           }
         ]
       ]
@@ -150,6 +154,17 @@
             "node": "Save to queue",
             "type": "main",
             "index": 0
+          }
+        ]
+      ]
+    },
+    "Make queue folders": {
+      "main": [
+        [
+          {
+            "node": "Wait for folder",
+            "type": "main",
+            "index": 1
           }
         ]
       ]
