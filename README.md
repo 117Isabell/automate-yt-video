@@ -62,15 +62,17 @@ Each upload becomes one folder in `queue/`, named by upload time (Budapest), plu
 
 ## Daily run (weekdays 9:00)
 
-`n8n/daily-run.json` runs Monday to Friday at 9:00 Budapest time (and has a **Run now (test)** button). It calls two commands:
+`n8n/daily-run.json` makes one video each weekday (Monday to Friday) from 9:00 Budapest time, and has a **Run now (test)** button. It calls two commands:
 
 ```bash
 python -m video_maker.daily make-next    # oldest queue item -> its video, made inside the item in _out/
 python -m video_maker.daily archive ITEM # move the item and its video to done/
 ```
 
-- Empty queue: nothing happens.
-- Any failure (Gemini down, a bad lesson): the item stays first in `queue/` and is tried again the next weekday. The error shows in n8n's **Executions** list.
+If the laptop is off or asleep at 9:00, the day's video is still made later that day. The flow asks at 9:00, then every hour until 23:00, whenever n8n starts, and when the flow is published. `make-next` only goes ahead when a run is due: a weekday, 9:00 or later, and no video uploaded yet today. So you never get two videos in one day. Which day's run started or finished is kept in `done/.daily-run.json`. **Run now (test)** ignores the check (`make-next --any-time`).
+
+- Empty queue: nothing happens. If you queue something later the same day, the next hourly check picks it up.
+- Any failure (Gemini down, a bad lesson): the item stays first in `queue/` and is tried again at the next hourly check. A run that started but never uploaded (for example the upload failed) is tried again after two hours. The error shows in n8n's **Executions** list.
 - A video that was made but not uploaded is reused next time, so Gemini isn't asked again.
 
 Setup: put your settings in `.env` (git-ignored), then start n8n with `./n8n/start.sh` and import `n8n/daily-run.json`, then **Publish**:
@@ -84,7 +86,7 @@ NOTIFY_EMAIL=you@example.com                                       # where the "
 
 ### YouTube upload and email
 
-After the video is made, the run uploads it to YouTube as **Private** (category Education) with Gemini's title and description, emails you a link to review it in YouTube Studio, and only then moves the item to `done/`. If the upload fails, the item stays in the queue and its finished video is reused next time.
+After the video is made, the run uploads it to YouTube as **Private** (category Education) with Gemini's title and description, moves the item to `done/` (which marks the day as done), then emails you a link to review it in YouTube Studio. If the upload fails, the item stays in the queue and its finished video is reused next time.
 
 One-time Google setup (free):
 
@@ -96,7 +98,7 @@ One-time Google setup (free):
 
 Test with the big **Execute workflow** button. The small ▶ on a single node runs only up to that node, so nothing gets uploaded.
 
-Your laptop must be on and awake at 9:00. A 5-minute lesson can take several minutes to make. If a 9:00 run was missed, click **Execute workflow** once.
+A 5-minute lesson can take several minutes to make. A missed 9:00 is caught up within the hour once the laptop is on and n8n is running, so you don't need to click anything.
 
 ### Start n8n at login
 

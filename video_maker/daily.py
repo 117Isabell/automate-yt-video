@@ -1,19 +1,29 @@
 """The Daily run, as two small commands n8n calls in order:
 
-    python -m video_maker.daily make-next   # oldest Queue item -> its Video (inside the item, in _out/)
-    python -m video_maker.daily archive ITEM # move the item, with its Video, to the Done archive
+    python -m video_maker.daily make-next [--any-time]  # oldest Queue item -> its Video (inside the item, in _out/)
+    python -m video_maker.daily archive ITEM            # move the item, with its Video, to the Done archive
 
-Ticket #7 puts the YouTube upload between the two, so an item only leaves the Queue once it is uploaded.
+n8n uploads the Video between the two, so an item only leaves the Queue once it is uploaded.
 Each command prints one JSON line for n8n. A failure exits non-zero and leaves the item first in the Queue.
+
+n8n asks for a run at 9:00, every hour after that until 23:00, and whenever n8n starts, so a 9:00 missed
+because the laptop was off is caught up later the same day. make-next only goes ahead when a run is due:
+a weekday, 9:00 or later, and no Video uploaded yet today. `--any-time` (the Run now button) skips that check.
 """
+import fcntl
 import json
 import os
 import shutil
 import sys
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 
 from .maker import make_video
 
 OUT = "_out"
+STATE = ".daily-run.json"  # in the Done archive: which day's run started or finished
+START_HOUR = 9
+STALE_AFTER = timedelta(hours=2)  # a run that started this long ago and never finished is treated as crashed
 
 
 def _dirs():
@@ -28,6 +38,63 @@ def oldest_item(queue_dir):
     items = sorted(d for d in os.listdir(queue_dir)
                    if not d.startswith(".") and os.path.isdir(os.path.join(queue_dir, d)))
     return os.path.join(queue_dir, items[0]) if items else None
+
+
+@contextmanager
+def _locked(done_dir):
+    """Only one run at a time decides whether today's run is due (n8n start and the hourly check can coincide)."""
+    os.makedirs(done_dir, exist_ok=True)
+    with open(os.path.join(done_dir, STATE + ".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _read_state(done_dir):
+    try:
+        with open(os.path.join(done_dir, STATE), encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, ValueError):
+        return {}
+
+
+def _write_state(done_dir, state):
+    path = os.path.join(done_dir, STATE)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(path + ".tmp", path)
+
+
+def not_due(done_dir, now):
+    """Why no run should start now, or None when one should."""
+    if now.weekday() >= 5:
+        return "weekend"
+    if now.hour < START_HOUR:
+        return "before 9:00"
+    state = _read_state(done_dir)
+    if state.get("date") == now.date().isoformat():
+        if state.get("uploaded"):
+            return "today's video is already uploaded"
+        if now - datetime.fromisoformat(state["started"]) < STALE_AFTER:
+            return "today's run is still going"
+    return None
+
+
+def scheduled_next(queue_dir, done_dir, now=None, any_time=False, **maker_args):
+    """make_next, but only when a run is due; the day is claimed first so overlapping runs can't make two."""
+    now = now or datetime.now()
+    with _locked(done_dir):
+        reason = None if any_time else not_due(done_dir, now)
+        if reason:
+            return {"status": "not-due", "reason": reason}
+        if oldest_item(queue_dir) is None:  # nothing claimed, so something queued later today still goes out
+            return {"status": "empty"}
+        _write_state(done_dir, {"date": now.date().isoformat(), "started": now.isoformat(timespec="seconds")})
+    try:
+        return make_next(queue_dir, **maker_args)
+    except BaseException:
+        with _locked(done_dir):
+            _write_state(done_dir, {})  # let the next hourly check try again
+        raise
 
 
 def make_next(queue_dir, voice=None, ask_gemini=None):
@@ -57,8 +124,12 @@ def make_next(queue_dir, voice=None, ask_gemini=None):
     return {"status": "made", "item": item, "video": video, "title": title[:100], "description": description[:5000]}
 
 
-def archive(item, done_dir):
+def archive(item, done_dir, now=None):
+    """Called once the Video is uploaded. Marks the day's run as finished, so no second Video goes out that day."""
+    now = now or datetime.now()
     os.makedirs(done_dir, exist_ok=True)
+    with _locked(done_dir):
+        _write_state(done_dir, {"date": now.date().isoformat(), "uploaded": True})
     target = os.path.join(done_dir, os.path.basename(item.rstrip("/")))
     if os.path.exists(target):
         raise FileExistsError(f"{target} already exists")
@@ -69,8 +140,8 @@ def archive(item, done_dir):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     queue_dir, done_dir = _dirs()
-    if argv[:1] == ["make-next"]:
-        result = make_next(queue_dir)
+    if argv[:1] == ["make-next"] and argv[1:] in ([], ["--any-time"]):
+        result = scheduled_next(queue_dir, done_dir, any_time=argv[1:] == ["--any-time"])
     elif argv[:1] == ["archive"] and len(argv) == 2:
         result = archive(argv[1], done_dir)
     else:
