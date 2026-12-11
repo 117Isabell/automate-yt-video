@@ -65,6 +65,7 @@ def build_outline(lesson):
         slides.append(Slide("connection", spoken(line["zh"]), line["zh"], line["ko"]))
     chars = [h["char"] for h in lesson["hanzi"]]
     slides.append(Slide("review", "我们复习一下。" + "，".join(chars) + "。",
-                        "我们复习一下。", "복습해 봐요.", {"chars": chars}))
+                        "我们复习一下。", "복습해 봐요.",
+                        {"chars": chars, "pinyin": [h["pinyin"] for h in lesson["hanzi"]]}))
     slides.append(Slide("outro", lesson["outro"]["zh"], lesson["outro"]["zh"], lesson["outro"]["ko"]))
     return slides

@@ -1,7 +1,7 @@
 """Draw one full 1920x1080 frame per slide: the card plus its caption (hanzi, pinyin above, Korean below)."""
 import os
 from PIL import Image, ImageDraw, ImageFont
-from pypinyin import pinyin as to_pinyin
+from pypinyin import pinyin as to_pinyin, lazy_pinyin, Style
 
 from .icons import icon_path
 
@@ -28,21 +28,49 @@ def _font(size):
     return ImageFont.truetype(_font_file(), size)
 
 
-def _center(d, text, font, y, fill, max_w=W - 240):
-    """Centre text; if it is too wide, shrink it, then split it over two lines at a punctuation mark."""
+def _center(d, text, font, y, fill, max_w=W - 240, min_size=60):
+    """Centre text; if it is too wide, shrink it, then split it over two lines at a punctuation mark.
+    Returns the y just below the last line."""
     size = font.size
-    while d.textlength(text, font=font) > max_w and size > 60:
+    while d.textlength(text, font=font) > max_w and size > min_size:
         size -= 4
         font = _font(size)
     lines = [text]
     if d.textlength(text, font=font) > max_w:
         cut = max((i for i, c in enumerate(text[:-1]) if c in "，。！？、；：,!?" and i < len(text) * 0.7), default=len(text) // 2)
+        if text[cut] not in "，。！？、；：,!?" and " " in text[1:cut + 1]:  # pinyin: never split a syllable
+            cut = text.rfind(" ", 0, cut + 1)
         lines = [text[:cut + 1], text[cut + 1:]]
         while max(d.textlength(t, font=font) for t in lines) > max_w and size > 32:
             size -= 4
             font = _font(size)
     for i, t in enumerate(lines):
+        t = t.strip()
         d.text(((W - d.textlength(t, font=font)) / 2, y + i * (size + 24)), t, font=font, fill=fill)
+    return y + len(lines) * (size + 24)
+
+
+_PUNCT = str.maketrans("，。！？、；：（）“”", ",.!?,;:()\"\"")
+
+
+def pinyin_line(text):
+    """Tone-marked pinyin for a line of Chinese, e.g. "我爱我的家人。" -> "wǒ ài wǒ de jiā rén."
+    Anything that is not hanzi (punctuation, numbers, Korean) is kept as it is."""
+    out = ""
+    for part in lazy_pinyin(text, style=Style.TONE, errors=lambda x: [x]):
+        part = part.strip().translate(_PUNCT)
+        if not part:
+            continue
+        if out and part[0] not in ",.!?;:)\"" and not out.endswith(("(", " ")):
+            out += " "
+        out += part
+    return out.strip()
+
+
+def _with_pinyin(d, text, y, size, py_size, gap=16):
+    """A centred Chinese line with its pinyin centred underneath."""
+    y = _center(d, text, _font(size), y, INK)
+    return _center(d, pinyin_line(text), _font(py_size), y - 24 + gap, ACCENT, min_size=32)
 
 
 def _paste_icon(img, emoji, box_size, xy):
@@ -58,7 +86,9 @@ def _card(slide):
     d = ImageDraw.Draw(img)
     k, data = slide.kind, slide.data
     if k == "intro":
-        _center(d, data["title"], _font(64), 360, INK)
+        y = _center(d, data["title"], _font(64), 360, INK)
+        zh = data["title"].split("|")[0].strip()  # the title's Chinese half; the rest is Korean
+        _center(d, pinyin_line(zh), _font(44), y - 8, ACCENT, min_size=32)
     elif k in ("hanzi", "explain"):  # the explanation keeps the hanzi card on screen
         _paste_icon(img, data.get("icon"), 260, (300, 250))
         d.text((700, 150), data["char"], font=_font(380), fill=INK)
@@ -74,18 +104,22 @@ def _card(slide):
     elif k == "example":
         v = data["vocab"]
         _paste_icon(img, data.get("icon"), 160, (W // 2 - 80, 120))
-        _center(d, v["example"]["zh"], _font(96), 330, INK)
-        _center(d, v["word"], _font(60), 480, ACCENT)
+        y = _with_pinyin(d, v["example"]["zh"], 310, 96, 50)
+        _center(d, f"{v['word']}  {v['pinyin']}", _font(54), y + 30, INK, min_size=32)
     elif k == "review":
         f = _font(150)
         chars = data["chars"]
+        pys = data.get("pinyin") or [""] * len(chars)
+        py_f = _font(44)
         cols = 6
-        for i, c in enumerate(chars):
+        for i, (c, py) in enumerate(zip(chars, pys)):
             x = 260 + (i % cols) * 240
-            y = 170 + (i // cols) * 230
+            y = 150 + (i // cols) * 230
             d.text((x, y), c, font=f, fill=INK)
+            if py:  # pinyin centred under the hanzi
+                d.text((x + (150 - d.textlength(py, font=py_f)) / 2, y + 168), py, font=py_f, fill=ACCENT)
     else:  # connection, outro: the line itself is the card
-        _center(d, slide.caption_zh, _font(80), 330, INK)
+        _with_pinyin(d, slide.caption_zh, 300, 80, 46)
     return img
 
 
