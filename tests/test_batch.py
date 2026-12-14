@@ -84,5 +84,6 @@ def test_video_is_made_from_the_deck_then_archived(tmp_path):
     assert size == "1920,1080"
     done = archive(made["item"], tmp_path / "batch-done", NOW)
     assert done["status"] == "archived" and not (q / "2026-12-14_120000_a").exists()
+    assert done["deck"].endswith("batch-done/2026-12-14_120000_a/_out/2026-12-14_120000_a.pptx")
     assert (tmp_path / "batch-done" / "2026-12-14_120000_a" / "_out" / "video.mp4").exists()
     assert not (tmp_path / "batch-done" / "2026-12-14_120000_a" / "_claimed.txt").exists()

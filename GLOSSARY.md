@@ -53,7 +53,7 @@ A **Video** uploaded to YouTube as Private, which the **Creator** reviews and ma
 _Avoid_: Draft
 
 **Batch run**:
-A run the **Creator** starts from the batch form when they want **Videos** now. Each piece of **Source material** becomes a **Deck**, emailed to the **Creator**, and then a **Video** of that **Deck**'s slides, uploaded as a **Private upload**. It has its own **Batch queue**, so the **Daily run** and its **Queue** are not touched.
+A run the **Creator** starts from the batch form when they want **Videos** now. Each piece of **Source material** becomes a **Deck** and then a **Video** of that **Deck**'s slides, uploaded as a **Private upload**; one email brings the **Creator** both. It has its own **Batch queue**, so the **Daily run** and its **Queue** are not touched.
 _Avoid_: One-off, manual run
 
 **Batch queue**:
