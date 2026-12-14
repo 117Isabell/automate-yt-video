@@ -24,7 +24,7 @@ The video follows the lesson outline: intro, each hanzi read twice with a short 
 
 ### Setup (Linux, CPU only)
 
-Needs `ffmpeg`, Python 3.10 or 3.11, and a CJK font (Noto Sans CJK; set `VIDEO_MAKER_FONT` to use another).
+Needs `ffmpeg`, Python 3.10 or 3.11, and a CJK font (Noto Sans CJK; set `VIDEO_MAKER_FONT` to use another). The batch run also needs LibreOffice Impress and `pdftoppm` (see below).
 
 ```bash
 python3.10 -m venv .venv && . .venv/bin/activate
@@ -101,7 +101,45 @@ Test with the big **Execute workflow** button. The small ▶ on a single node ru
 
 A 5-minute lesson can take several minutes to make. A missed 9:00 is caught up within the hour once the laptop is on and n8n is running, so you don't need to click anything.
 
-### Start n8n at login
+## Batch run (deck + video now)
+
+For videos you want straight away, without touching the weekday queue. `n8n/batch-run.json` is a separate flow with its own form and its own folders (`batch-queue/` and `batch-done/`), so the daily run doesn't change. Use it whenever you like.
+
+For each uploaded file (or one video for all files, as in the daily form) it:
+
+1. writes the lesson with Gemini, like the daily run,
+2. makes a **PowerPoint deck**: a title slide, one slide per hanzi (the hanzi with its pinyin, Korean, icon and explanation, the vocab word with pinyin, and the example sentence with pinyin and Korean), the connections, a review grid and a goodbye slide,
+3. **emails you the deck** (`.pptx` attached),
+4. makes the **video from those same slides**: each slide stays on screen while its lines are read, with the usual caption at the bottom,
+5. uploads it to YouTube as **Private** and emails you the review link, like the daily run,
+6. moves on to the next file until `batch-queue/` is empty.
+
+There is no approval step. Open the form at http://localhost:5678/form/batch-upload
+
+```bash
+python -m video_maker.batch next-deck     # oldest waiting batch item -> lesson.json + <name>.pptx in its _out/
+python -m video_maker.batch video ITEM    # the deck's slides, narrated -> _out/video.mp4
+python -m video_maker.batch archive ITEM  # after the upload: move the item to batch-done/
+```
+
+Setup, once:
+
+```bash
+sudo apt install libreoffice-impress poppler-utils   # turns the deck into pictures (free)
+.venv/bin/pip install -r requirements.txt            # adds python-pptx
+```
+
+Then in n8n: **Workflows → Import from file →** `n8n/batch-run.json`, pick your existing YouTube and Gmail credentials on the *Upload to YouTube*, *Email me the deck* and *Email me the link* nodes, and click **Publish**. It uses the same `.env` settings as the daily run.
+
+Good to know:
+
+- Only one video is made at a time. If the daily run is making one, the batch waits; if a batch video is being made at 9:00, the daily run tries again at the next hourly check.
+- If something fails (Gemini, the upload), the item stays in `batch-queue/` and the run stops. Click **Run now (leftovers)** in the flow to carry on. An item whose upload failed is skipped for 3 hours, then picked up again with its finished video (you get its deck email again). The error shows in n8n's **Executions** list; the log is `batch-done/last-run.log`.
+- YouTube's free API quota allows about 6 uploads a day in total, so with the daily video that leaves room for about 5 batch videos a day. Any more fail at the upload and can be sent the next day with **Run now (leftovers)**.
+- The deck uses the Noto Sans CJK SC font (set `DECK_FONT` to use another).
+- As in the daily run, `video.mp4` is deleted from `batch-done/` a week after upload; the deck stays.
+
+## Start n8n at login
 
 `n8n/n8n.service` is a systemd user service that runs `start.sh` whenever you log in:
 

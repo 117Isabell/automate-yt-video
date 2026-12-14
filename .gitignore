@@ -6,3 +6,5 @@ __pycache__/
 queue/
 done/
 n8n.log
+batch-queue/
+batch-done/

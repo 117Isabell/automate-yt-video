@@ -1,0 +1,323 @@
+"""PowerPoint deck for the batch flow, and a narrated video made from those same slides.
+
+One slide per card: a title slide, one slide per hanzi (the hanzi, its explanation, its vocab word and
+the example sentence, all with pinyin), the connections, a review grid and the outro. The video shows the
+deck's own slides, rendered by LibreOffice, with the spoken line captioned at the bottom like the daily videos.
+"""
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from dataclasses import dataclass, field
+
+from PIL import Image
+from pptx import Presentation
+from pptx.dml.color import RGBColor
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml.ns import qn
+from pptx.util import Inches, Pt
+from pypinyin import Style, lazy_pinyin
+
+from .frames import ACCENT, BG, INK, W, H, _caption
+from .icons import CREDIT, icon_path
+from .maker import FADE, PAUSE, _sh, _wav_seconds
+from .outline import Slide, _split_pinyin, _twice, spoken
+
+FONT = os.environ.get("DECK_FONT", "Noto Sans CJK SC")
+PANEL = (255, 250, 243)
+BAND = (233, 219, 199)  # bottom band: in the video the spoken line is captioned over it
+SOFT = (120, 104, 96)
+PER_CONNECTION_SLIDE = 4
+_PUNCT = {"。": ".", "，": ",", "！": "!", "？": "?", "：": ":", "；": ";", "、": ",", "“": '"', "”": '"'}
+
+
+@dataclass
+class DeckSlide:
+    kind: str                                   # title | hanzi | connections | review | outro
+    data: dict = field(default_factory=dict)
+    lines: list = field(default_factory=list)   # what is said while the slide is on screen (outline Slides)
+
+
+def pinyin_line(text):
+    """Tone-marked pinyin for a Chinese line, one syllable per hanzi, punctuation kept."""
+    out = ""
+    for part in lazy_pinyin(text, style=Style.TONE):
+        part = "".join(_PUNCT.get(c, c) for c in part)
+        if out and part[:1].isalnum() and not out.endswith(" "):
+            out += " "
+        out += part
+    return re.sub(r"\s+", " ", out).strip()
+
+
+def plan_deck(lesson):
+    """The deck's slides, each with the lines spoken over it."""
+    intro = lesson["intro"]
+    slides = [DeckSlide("title", {"title": lesson["title"], "intro": intro, "chars": [h["char"] for h in lesson["hanzi"]]},
+                        [Slide("intro", intro["zh"], intro["zh"], intro["ko"])])]
+    total = len(lesson["hanzi"])
+    for i, h in enumerate(lesson["hanzi"]):
+        v = h["vocab"]
+        lines = [Slide("hanzi", _twice(h["char"]), h["char"], h["ko"], caption_pinyin=[h["pinyin"]])]
+        if h["explanation"]:
+            ex = h["explanation"]
+            lines.append(Slide("explain", ex["zh"], ex["zh"], ex["ko"]))
+        lines.append(Slide("vocab", _twice(v["word"]), v["word"], v["ko"], caption_pinyin=_split_pinyin(v)))
+        if v["example"]:
+            ex = v["example"]
+            lines.append(Slide("example", _twice(ex["zh"]), ex["zh"], ex["ko"]))
+        slides.append(DeckSlide("hanzi", {**h, "number": i + 1, "total": total}, lines))
+    conns = lesson["connections"]
+    for start in range(0, len(conns), PER_CONNECTION_SLIDE):
+        chunk = conns[start:start + PER_CONNECTION_SLIDE]
+        slides.append(DeckSlide("connections", {"lines": chunk},
+                                [Slide("connection", spoken(c["zh"]), c["zh"], c["ko"]) for c in chunk]))
+    chars = [h["char"] for h in lesson["hanzi"]]
+    slides.append(DeckSlide("review", {"hanzi": lesson["hanzi"]},
+                            [Slide("review", "我们复习一下。" + "，".join(chars) + "。", "我们复习一下。", "복습해 봐요.")]))
+    outro = lesson["outro"]
+    slides.append(DeckSlide("outro", {"outro": outro}, [Slide("outro", outro["zh"], outro["zh"], outro["ko"])]))
+    return slides
+
+
+# ---- drawing the deck -------------------------------------------------------------------------------------
+
+def _rgb(c):
+    return RGBColor(*c)
+
+
+def _fill(shape, color):
+    shape.fill.solid()
+    shape.fill.fore_color.rgb = _rgb(color)
+    shape.line.fill.background()
+
+
+def _run_font(run, size, color, bold=False):
+    run.font.size = Pt(size)
+    run.font.bold = bold
+    run.font.color.rgb = _rgb(color)
+    run.font.name = FONT
+    rpr = run._r.get_or_add_rPr()
+    for tag in ("a:ea", "a:cs"):  # hanzi and hangul use the East Asian font slot
+        el = rpr.find(qn(tag))
+        if el is None:
+            el = rpr.makeelement(qn(tag), {})
+            rpr.append(el)
+        el.set("typeface", FONT)
+
+
+def _text(slide, x, y, w, h, paragraphs, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP):
+    """paragraphs: list of (text, size, color[, bold[, space_before]]) or lists of such runs for one line."""
+    box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
+    tf = box.text_frame
+    tf.word_wrap = True
+    tf.vertical_anchor = anchor
+    tf.margin_left = tf.margin_right = Inches(0.05)
+    tf.margin_top = tf.margin_bottom = Inches(0.02)
+    for i, para in enumerate(paragraphs):
+        runs = para if isinstance(para, list) else [para]
+        p = tf.paragraphs[0] if i == 0 else tf.add_paragraph()
+        p.alignment = align
+        if len(runs[0]) > 4:
+            p.space_before = Pt(runs[0][4])
+        for text, size, color, *rest in runs:
+            r = p.add_run()
+            r.text = text
+            _run_font(r, size, color, bool(rest and rest[0]))
+    return box
+
+
+def _fit(text, size, chars_at_size):
+    """Shrink a font size so a line of `text` (hanzi count) stays about `chars_at_size` hanzi wide."""
+    return size if len(text) <= chars_at_size else max(int(size * chars_at_size / len(text)), int(size * 0.6))
+
+
+def _background(prs, slide, header=None, counter=None):
+    bg =slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
+    _fill(bg, BG)
+    band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, Inches(5.8), prs.slide_width, Inches(1.7))
+    _fill(band, BAND)
+    if header:
+        _text(slide, 0.6, 0.3, 6.6, 0.5, [(header, 16, ACCENT, True)])
+    if counter:
+        _text(slide, 7.25, 0.3, 5.5, 0.5, [(counter, 16, SOFT)], align=PP_ALIGN.RIGHT)
+
+
+def _icon(slide, emoji, x, y, size):
+    p = icon_path(emoji)
+    if p:
+        slide.shapes.add_picture(p, Inches(x), Inches(y), Inches(size), Inches(size))
+
+
+def _title_slide(prs, s, d):
+    zh, _, ko = d["title"].partition("|")
+    _background(prs, s)
+    _text(s, 0.8, 0.9, 11.7, 3.0, [
+        (zh.strip(), _fit(zh.strip(), 48, 18), INK, True),
+        (pinyin_line(zh.strip()), 20, ACCENT, False, 4),
+        (ko.strip(), 28, SOFT, False, 10),
+    ], align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    chars = "  ".join(d["chars"])
+    _text(s, 0.8, 4.1, 11.7, 1.2, [(chars, _fit(d["chars"], 40, 14), ACCENT, True)], align=PP_ALIGN.CENTER)
+    _text(s, 0.8, 7.05, 11.7, 0.35, [(CREDIT, 10, SOFT)], align=PP_ALIGN.RIGHT)
+
+
+def _hanzi_slide(prs, s, d, header):
+    _background(prs, s, header, f"{d['number']} / {d['total']}")
+    panel = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.6), Inches(0.95), Inches(4.2), Inches(4.6))
+    _fill(panel, PANEL)
+    panel.adjustments[0] = 0.06
+    _icon(s, d.get("icon"), 3.65, 1.1, 1.0)
+    card = [(d["char"], 140, INK), (d["pinyin"], 34, ACCENT, True), (d["ko"], 24, INK, False, 2)]
+    if d.get("traditional"):
+        card.append((f"繁 {d['traditional']}", 18, SOFT, False, 4))
+    _text(s, 0.6, 1.15, 4.2, 4.3, card, align=PP_ALIGN.CENTER)
+
+    v = d["vocab"]
+    right = []
+    if d.get("explanation"):
+        ex = d["explanation"]
+        right += [(ex["zh"], _fit(ex["zh"], 22, 26), INK),
+                  (pinyin_line(ex["zh"]), 13, ACCENT),
+                  (ex["ko"], 14, SOFT, False, 2)]
+    right.append([("词语  ", 14, SOFT, False, 16 if right else 0), (v["word"], 36, INK, True),
+                  ("   " + v["pinyin"], 22, ACCENT)])
+    right.append((v["ko"], 16, SOFT))
+    if v.get("example"):
+        ex = v["example"]
+        right += [[("例句  ", 14, SOFT, False, 14), (ex["zh"], _fit(ex["zh"], 24, 22), INK)],
+                  (pinyin_line(ex["zh"]), 14, ACCENT),
+                  (ex["ko"], 15, SOFT, False, 2)]
+    _text(s, 5.2, 1.0, 7.6, 4.6, right)
+
+
+def _connections_slide(prs, s, d, header):
+    _background(prs, s, header, "汉字的关系 · 한자의 연결")
+    paras = []
+    for i, line in enumerate(d["lines"]):
+        paras += [(line["zh"], _fit(line["zh"], 24, 34), INK, True, 0 if i == 0 else 14),
+                  (pinyin_line(spoken(line["zh"])), 13, ACCENT),
+                  (line["ko"], 15, SOFT)]
+    _text(s, 0.8, 0.95, 11.7, 4.7, paras)
+
+
+def _review_slide(prs, s, d, header):
+    _background(prs, s, header, "复习 · 복습")
+    hanzi = d["hanzi"]
+    cols = min(len(hanzi), 6)
+    rows = -(-len(hanzi) // cols)
+    cell_w, cell_h = 11.7 / cols, min(4.6 / rows, 2.2)
+    size = int(min(66, cell_h * 40))
+    for i, h in enumerate(hanzi):
+        x, y = 0.8 + (i % cols) * cell_w, 0.95 + (i // cols) * cell_h
+        _text(s, x, y, cell_w, cell_h, [(h["char"], size, INK), (h["pinyin"], max(int(size * 0.3), 12), ACCENT)],
+              align=PP_ALIGN.CENTER)
+
+
+def _outro_slide(prs, s, d, header):
+    _background(prs, s, header)
+    o = d["outro"]
+    _text(s, 0.8, 1.0, 11.7, 4.5, [(o["zh"], _fit(o["zh"], 34, 30), INK, True),
+                                     (pinyin_line(o["zh"]), 16, ACCENT, False, 6),
+                                     (o["ko"], 20, SOFT, False, 10)],
+          align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+
+
+def build_deck(lesson, pptx_path, plan=None):
+    """Write the lesson's deck as a .pptx (16:9) and return its slide plan."""
+    plan = plan or plan_deck(lesson)
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    blank = prs.slide_layouts[6]
+    header = lesson["title"].partition("|")[0].strip()
+    for ds in plan:
+        s = prs.slides.add_slide(blank)
+        if ds.kind == "title":
+            _title_slide(prs, s, ds.data)
+        elif ds.kind == "hanzi":
+            _hanzi_slide(prs, s, ds.data, header)
+        elif ds.kind == "connections":
+            _connections_slide(prs, s, ds.data, header)
+        elif ds.kind == "review":
+            _review_slide(prs, s, ds.data, header)
+        else:
+            _outro_slide(prs, s, ds.data, header)
+        s.notes_slide.notes_text_frame.text = "\n".join(f"{l.caption_zh}\n{l.caption_ko}" for l in ds.lines)
+    os.makedirs(os.path.dirname(os.path.abspath(pptx_path)), exist_ok=True)
+    prs.save(pptx_path)
+    return plan
+
+
+# ---- deck -> pictures -> video -----------------------------------------------------------------------------
+
+def render_slides(pptx_path, work):
+    """Each slide as a 1920x1080 PNG, drawn by LibreOffice (pptx -> pdf) and pdftoppm (pdf -> png)."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if not soffice:
+        raise RuntimeError("LibreOffice is needed to turn the deck into pictures: sudo apt install libreoffice-impress")
+    if not shutil.which("pdftoppm"):
+        raise RuntimeError("pdftoppm is needed to turn the deck into pictures: sudo apt install poppler-utils")
+    profile = os.path.join(work, "lo-profile")  # its own profile, so an open LibreOffice window doesn't block it
+    subprocess.run([soffice, f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", "pdf",
+                    "--outdir", work, pptx_path], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                   timeout=600)
+    pdf = os.path.join(work, os.path.splitext(os.path.basename(pptx_path))[0] + ".pdf")
+    if not os.path.exists(pdf):
+        raise RuntimeError(f"LibreOffice did not make {pdf}")
+    _sh("pdftoppm", "-png", "-scale-to-x", str(W), "-scale-to-y", str(H), pdf, os.path.join(work, "slide"))
+    pages = sorted((f for f in os.listdir(work) if f.startswith("slide") and f.endswith(".png")),
+                   key=lambda f: int(re.findall(r"\d+", f)[-1]))
+    return [os.path.join(work, f) for f in pages]
+
+
+def make_deck_video(lesson, pptx_path, video_path, voice=None, plan=None):
+    """Narrate the deck: each slide stays on screen while its lines are read, captioned at the bottom."""
+    plan = plan or plan_deck(lesson)
+    if voice is None:
+        from .voice import MeloVoice
+        voice = MeloVoice()
+    work = tempfile.mkdtemp(prefix="deck_video_")
+    try:
+        pictures = render_slides(pptx_path, work)
+        if len(pictures) != len(plan):
+            raise RuntimeError(f"the deck has {len(pictures)} slides as pictures, expected {len(plan)}")
+        clips, audios, total, n = [], [], 0.0, 0
+        for picture, ds in zip(pictures, plan):
+            base = Image.open(picture).convert("RGBA")
+            if base.size != (W, H):
+                base = base.resize((W, H))
+            for j, line in enumerate(ds.lines):
+                wav = os.path.join(work, f"{n:03}.wav")
+                voice.say(line.speech, wav)
+                dur = round(_wav_seconds(wav) + PAUSE, 2)
+                total += dur
+                padded = os.path.join(work, f"{n:03}_pad.wav")
+                _sh("ffmpeg", "-y", "-i", wav, "-af", f"apad=whole_dur={dur}", "-ar", "44100", "-ac", "1", padded)
+                img = base.copy()
+                _caption(img, line.caption_zh, line.caption_ko, line.caption_pinyin)
+                frame = os.path.join(work, f"{n:03}.png")
+                img.convert("RGB").save(frame)
+                fades = []  # fade only when the slide changes, not between lines on the same slide
+                if j == 0:
+                    fades.append(f"fade=t=in:d={FADE}")
+                if j == len(ds.lines) - 1:
+                    fades.append(f"fade=t=out:st={max(dur - FADE, 0)}:d={FADE}")
+                clip = os.path.join(work, f"{n:03}.mp4")
+                _sh("ffmpeg", "-y", "-loop", "1", "-framerate", "30", "-t", str(dur), "-i", frame,
+                    *(["-vf", ",".join(fades)] if fades else []),
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", clip)
+                clips.append(clip)
+                audios.append(padded)
+                n += 1
+        vlist, alist = os.path.join(work, "v.txt"), os.path.join(work, "a.txt")
+        with open(vlist, "w") as f:
+            f.writelines(f"file '{c}'\n" for c in clips)
+        with open(alist, "w") as f:
+            f.writelines(f"file '{a}'\n" for a in audios)
+        os.makedirs(os.path.dirname(os.path.abspath(video_path)), exist_ok=True)
+        _sh("ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", vlist, "-f", "concat", "-safe", "0", "-i", alist,
+            "-c:v", "copy", "-c:a", "aac", "-shortest", video_path)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return round(total, 2)
