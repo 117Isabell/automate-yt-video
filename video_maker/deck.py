@@ -225,13 +225,14 @@ def _connections_slide(prs, s, d, header):
 def _review_slide(prs, s, d, header):
     _background(prs, s, header, "复习 · 복습")
     hanzi = d["hanzi"]
-    cols = min(len(hanzi), 6)
+    longest = max(len(h["char"]) for h in hanzi)
+    cols = min(len(hanzi), 6 if longest <= 3 else 4 if longest <= 5 else 3)  # long words get wider cells
     rows = -(-len(hanzi) // cols)
     cell_w, cell_h = 11.7 / cols, min(4.6 / rows, 2.2)
     size = int(min(66, cell_h * 40))
     for i, h in enumerate(hanzi):
         x, y = 0.8 + (i % cols) * cell_w, 0.95 + (i // cols) * cell_h
-        word = min(size, int(cell_w * 72 * 0.85 / len(h["char"])))  # whole words shrink to fit their cell
+        word = max(min(size, int(cell_w * 72 * 0.85 / len(h["char"]))), 24)  # shrink to fit, but stay readable
         _text(s, x, y, cell_w, cell_h, [(h["char"], word, INK), (h["pinyin"], max(int(size * 0.3), 12), ACCENT)],
               align=PP_ALIGN.CENTER)
 

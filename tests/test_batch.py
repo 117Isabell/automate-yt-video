@@ -148,3 +148,13 @@ def test_a_word_list_gets_one_slide_per_word(tmp_path):
 def test_the_daily_run_still_wants_single_hanzi():
     with pytest.raises(LessonError, match="single hanzi"):
         load_lesson("tests/fixtures/medical_words_lesson.json")
+
+
+def test_long_words_on_the_review_slide_stay_readable(tmp_path):
+    from video_maker.deck import build_deck
+    lesson = load_lesson("tests/fixtures/medical_words_lesson.json", words=True)
+    build_deck(lesson, tmp_path / "w.pptx")
+    review = [s for s in Presentation(tmp_path / "w.pptx").slides][-2]  # second review slide, before the outro
+    sizes = {p.runs[0].text: p.runs[0].font.size.pt for sh in review.shapes if sh.has_text_frame
+             for p in sh.text_frame.paragraphs[:1] if p.runs}
+    assert sizes["腰蛛网膜下腔穿刺"] >= 24

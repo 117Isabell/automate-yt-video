@@ -35,6 +35,7 @@ GEMINI_TIMEOUT = 480  # seconds to wait for one answer; a long word list can tak
 WORD_LIST_RULES = """
 Extra rules for this material:
 - If the material is a vocabulary list of WORDS (for example medical terms like 脊髓 or 蛛网膜下腔), make exactly one "hanzi" entry per word in the list, in the same order, and do NOT split words into single characters. Put the whole word in "char", its pinyin with tone marks in "pinyin" with syllables separated by spaces (e.g. "jǐ suǐ"), its Korean meaning in "ko", an "icon", and a short beginner "explanation" of the word. For "vocab", give a common short phrase that uses the whole word (e.g. 脊髓损伤), with its pinyin, Korean, and an example sentence. Use the pinyin and meanings printed in the material when they are there. In "connections", show how the words relate (shared characters, parts of the same system).
+- "icon" must picture what the word means, never something that only shares a character or sound with it (no 🎋 bamboo for 脑干 "brain stem"). For technical or medical terms with no exact emoji, use a plain related one: 🧠 for parts of the brain, 🦴 for the spine, 💧 for fluids, 🕸️ for membranes, 💉 for procedures, 🩺 or 🏥 for illnesses.
 - If the material is a list of single hanzi, follow the usual rules.
 """
 
