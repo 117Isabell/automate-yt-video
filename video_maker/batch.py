@@ -82,16 +82,18 @@ def _paths(item):
 
 
 def _patient(ask, tries=GEMINI_TRIES, wait=GEMINI_WAIT, sleep=time.sleep):
-    """ask_gemini, but when every model is busy or rate-limited, wait and ask again a few times."""
+    """ask_gemini, but when Gemini is busy, rate-limited or too slow to answer, wait and ask again a few times."""
     def ask_again(request, api_key):
         for attempt in range(1, tries + 1):
             try:
                 return ask(request, api_key)
-            except LessonError as e:
-                busy = "Gemini did not answer" in str(e) and any(f": {c} " in str(e) for c in (429, 503))
+            except (LessonError, OSError) as e:  # OSError: a timeout or lost connection while Gemini is slow
+                busy = isinstance(e, OSError) or (
+                    "Gemini did not answer" in str(e) and any(f": {c} " in str(e) for c in (429, 503)))
                 if not busy or attempt == tries:
                     raise
-                print(f"Gemini is busy (try {attempt} of {tries}); waiting {wait} s", file=sys.stderr)
+                print(f"Gemini is busy or slow ({e!r:.200}; try {attempt} of {tries}); waiting {wait} s",
+                      file=sys.stderr)
                 sleep(wait)
     return ask_again
 

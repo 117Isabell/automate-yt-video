@@ -118,3 +118,16 @@ def test_other_gemini_errors_and_the_last_busy_try_are_not_retried():
     with pytest.raises(LessonError, match="503"):
         _patient(always_busy, tries=3, wait=7, sleep=waits.append)({}, "k")
     assert waits == [7, 7]
+
+
+def test_a_gemini_timeout_is_asked_again():
+    calls, waits = [], []
+
+    def slow_once(req, key):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TimeoutError("The read operation timed out")
+        return REPLY
+
+    assert _patient(slow_once, tries=5, wait=7, sleep=waits.append)({}, "k") == REPLY
+    assert waits == [7]
