@@ -1,0 +1,534 @@
+{
+  "name": "Batch run (deck + video now)",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Make videos now (batch)",
+        "formDescription": "Upload screenshots of hanzi lists, a PDF or a text file. Each one becomes a PowerPoint deck (emailed to you) and a video made from those slides, uploaded to YouTube as Private straight away. The weekday queue is not touched.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Material",
+              "fieldType": "file",
+              "multipleFiles": true,
+              "acceptFileTypes": ".png, .jpg, .jpeg, .webp, .pdf, .txt, .md",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Several files",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Each file is its own video"
+                  },
+                  {
+                    "option": "All files make one video"
+                  }
+                ]
+              },
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Short name",
+              "placeholder": "e.g. family",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Note",
+              "fieldType": "textarea",
+              "requiredField": false
+            }
+          ]
+        },
+        "responseMode": "onReceived",
+        "options": {
+          "respondWithOptions": {
+            "values": {
+              "formSubmittedText": "Got it! Each deck comes by email first, then its video goes to YouTube. A video can take several minutes."
+            }
+          },
+          "path": "batch-upload"
+        }
+      },
+      "id": "b47c4e00-0001-4a51-9b1f-000000000001",
+      "name": "Batch form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "c3d9b2e1-7a4f-4b8e-9c21-0b47c4e00001"
+    },
+    {
+      "parameters": {
+        "jsCode": "// One Batch queue folder per lesson (not the daily Queue), named by upload time (Budapest) so alphabetical order = oldest first.\n// By default each uploaded file is its own lesson (one video each, in the order picked);\n// \"All files make one video\" keeps them together, e.g. several photos for one slideshow.\nif (!$env.REPO_DIR) throw new Error('REPO_DIR is not set; start n8n with n8n/start.sh');\nconst queue = $env.BATCH_QUEUE_DIR || `${$env.REPO_DIR}/batch-queue`;\nconst form = $input.first();\nconst stamp = $now.setZone('Europe/Budapest').toFormat('yyyy-LL-dd_HHmmss');\nconst slug = String(form.json['Short name'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);\nconst files = Object.entries(form.binary || {});\nif (files.length === 0) throw new Error('No files were uploaded');\nconst together = form.json['Several files'] === 'All files make one video' || files.length === 1;\nconst folderFor = (i) => `${queue}/${stamp}${together ? '' : '-' + String(i + 1).padStart(2, '0')}${slug ? '_' + slug : ''}`;\nconst folders = together ? [folderFor(0)] : files.map((_, i) => folderFor(i));\nconst out = files.map(([key, file], i) => ({\n  json: { folder: folderFor(together ? 0 : i), fileName: file.fileName || key, folders },\n  binary: { data: file },\n}));\nconst note = String(form.json['Note'] || '').trim();\nif (note) {\n  for (const folder of folders) {\n    const data = await this.helpers.prepareBinaryData(Buffer.from(note + '\\n', 'utf8'), 'note.txt', 'text/plain');\n    out.push({ json: { folder, fileName: 'note.txt', folders }, binary: { data } });\n  }\n}\nreturn out;"
+      },
+      "id": "b47c4e00-0002-4a51-9b1f-000000000002",
+      "name": "One item per file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=mkdir -p {{ $json.folders.map(f => JSON.stringify(f)).join(' ') }}"
+      },
+      "id": "b47c4e00-0003-4a51-9b1f-000000000003",
+      "name": "Make batch folders",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        480,
+        120
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "useDataOfInput": 1
+      },
+      "id": "b47c4e00-0004-4a51-9b1f-000000000004",
+      "name": "Wait for folder",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.folder }}/{{ $json.fileName }}",
+        "dataPropertyName": "data",
+        "options": {}
+      },
+      "id": "b47c4e00-0005-4a51-9b1f-000000000005",
+      "name": "Save to batch queue",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b47c4e00-0006-4a51-9b1f-000000000006",
+      "name": "Run now (leftovers)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        960,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "command": "D=\"${BATCH_DONE_DIR:-$REPO_DIR/batch-done}\"; mkdir -p \"$D\"; cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.batch next-deck 2> \"$D/last-run.log\" || { tail -n 30 \"$D/last-run.log\" >&2; exit 1; }"
+      },
+      "id": "b47c4e00-0007-4a51-9b1f-000000000007",
+      "name": "Make next deck",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ],
+      "executeOnce": true,
+      "notes": "Takes the oldest waiting batch item, writes its lesson with Gemini and makes the PowerPoint deck. Prints status empty when nothing is waiting, and the loop stops."
+    },
+    {
+      "parameters": {
+        "jsCode": "// The video maker prints one JSON line as its last line of output.\nconst lines = String($input.first().json.stdout || '').trim().split('\\n');\nreturn [{ json: JSON.parse(lines[lines.length - 1]) }];"
+      },
+      "id": "b47c4e00-0008-4a51-9b1f-000000000008",
+      "name": "Read deck result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b47c4e00-0000-4000-8000-000000000001",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "deck",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b47c4e00-0009-4a51-9b1f-000000000009",
+      "name": "Deck made?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $json.deck }}",
+        "options": {}
+      },
+      "id": "b47c4e00-0010-4a51-9b1f-000000000010",
+      "name": "Read deck file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1920,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.NOTIFY_EMAIL }}",
+        "subject": "=Lesson deck: {{ $('Read deck result').last().json.title }}",
+        "emailType": "text",
+        "message": "=Here is the PowerPoint deck for your lesson \"{{ $('Read deck result').last().json.title }}\" (attached).\n\nThe video is being made from these slides now. It will be uploaded to YouTube as Private, and you'll get another email with the link.\n\n(automate-yt-video, batch run)",
+        "options": {
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      },
+      "id": "b47c4e00-0011-4a51-9b1f-000000000011",
+      "name": "Email me the deck",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2160,
+        0
+      ],
+      "webhookId": "c3d9b2e1-7a4f-4b8e-9c21-0b47c4e000e1"
+    },
+    {
+      "parameters": {
+        "command": "=D=\"${BATCH_DONE_DIR:-$REPO_DIR/batch-done}\"; mkdir -p \"$D\"; cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.batch video \"{{ $('Read deck result').last().json.item }}\" 2> \"$D/last-run.log\" || { tail -n 30 \"$D/last-run.log\" >&2; exit 1; }"
+      },
+      "id": "b47c4e00-0012-4a51-9b1f-000000000012",
+      "name": "Make video from deck",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        2400,
+        0
+      ],
+      "notes": "Waits if the daily run is making a video, so only one is made at a time."
+    },
+    {
+      "parameters": {
+        "jsCode": "// The video maker prints one JSON line as its last line of output.\nconst lines = String($input.first().json.stdout || '').trim().split('\\n');\nreturn [{ json: JSON.parse(lines[lines.length - 1]) }];"
+      },
+      "id": "b47c4e00-0013-4a51-9b1f-000000000013",
+      "name": "Read video result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $json.video }}",
+        "options": {}
+      },
+      "id": "b47c4e00-0014-4a51-9b1f-000000000014",
+      "name": "Read video file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "upload",
+        "title": "={{ $('Read video result').last().json.title }}",
+        "regionCode": "HU",
+        "categoryId": "27",
+        "binaryProperty": "data",
+        "options": {
+          "description": "={{ $('Read video result').last().json.description }}",
+          "privacyStatus": "private",
+          "defaultLanguage": "zh-CN",
+          "notifySubscribers": false
+        }
+      },
+      "id": "b47c4e00-0015-4a51-9b1f-000000000015",
+      "name": "Upload to YouTube (Private)",
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "=D=\"${BATCH_DONE_DIR:-$REPO_DIR/batch-done}\"; mkdir -p \"$D\"; cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.batch archive \"{{ $('Read video result').last().json.item }}\" 2> \"$D/last-run.log\" || { tail -n 30 \"$D/last-run.log\" >&2; exit 1; }"
+      },
+      "id": "b47c4e00-0016-4a51-9b1f-000000000016",
+      "name": "Move to batch done",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        3360,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.NOTIFY_EMAIL }}",
+        "subject": "=New batch video waiting: {{ $('Read video result').last().json.title }}",
+        "emailType": "text",
+        "message": "=The video made from your deck was uploaded to YouTube as Private.\n\nTitle: {{ $('Read video result').last().json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').last().json.uploadId }}/edit\n\n(automate-yt-video, batch run)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b47c4e00-0017-4a51-9b1f-000000000017",
+      "name": "Email me the link",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        3600,
+        0
+      ],
+      "webhookId": "c3d9b2e1-7a4f-4b8e-9c21-0b47c4e000e2",
+      "notes": "Then back to Make next deck, until the batch queue is empty."
+    }
+  ],
+  "connections": {
+    "Batch form": {
+      "main": [
+        [
+          {
+            "node": "One item per file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "One item per file": {
+      "main": [
+        [
+          {
+            "node": "Wait for folder",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Make batch folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make batch folders": {
+      "main": [
+        [
+          {
+            "node": "Wait for folder",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Wait for folder": {
+      "main": [
+        [
+          {
+            "node": "Save to batch queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to batch queue": {
+      "main": [
+        [
+          {
+            "node": "Make next deck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now (leftovers)": {
+      "main": [
+        [
+          {
+            "node": "Make next deck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make next deck": {
+      "main": [
+        [
+          {
+            "node": "Read deck result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read deck result": {
+      "main": [
+        [
+          {
+            "node": "Deck made?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deck made?": {
+      "main": [
+        [
+          {
+            "node": "Read deck file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Read deck file": {
+      "main": [
+        [
+          {
+            "node": "Email me the deck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email me the deck": {
+      "main": [
+        [
+          {
+            "node": "Make video from deck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Make video from deck": {
+      "main": [
+        [
+          {
+            "node": "Read video result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read video result": {
+      "main": [
+        [
+          {
+            "node": "Read video file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read video file": {
+      "main": [
+        [
+          {
+            "node": "Upload to YouTube (Private)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to YouTube (Private)": {
+      "main": [
+        [
+          {
+            "node": "Move to batch done",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move to batch done": {
+      "main": [
+        [
+          {
+            "node": "Email me the link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email me the link": {
+      "main": [
+        [
+          {
+            "node": "Make next deck",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Budapest"
+  },
+  "id": "BatchRunDeckVideo01"
+}

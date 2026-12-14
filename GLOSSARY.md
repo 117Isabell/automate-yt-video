@@ -51,3 +51,15 @@ _Avoid_: Cron, job, publish
 **Private upload**:
 A **Video** uploaded to YouTube as Private, which the **Creator** reviews and makes Public by hand. The **Creator** gets an email when one is waiting.
 _Avoid_: Draft
+
+**Batch run**:
+A run the **Creator** starts from the batch form when they want **Videos** now. Each piece of **Source material** becomes a **Deck**, emailed to the **Creator**, and then a **Video** of that **Deck**'s slides, uploaded as a **Private upload**. It has its own **Batch queue**, so the **Daily run** and its **Queue** are not touched.
+_Avoid_: One-off, manual run
+
+**Batch queue**:
+The **Source material** waiting for the **Batch run**, oldest first. Separate from the **Queue**; finished items go to the batch done archive.
+_Avoid_: Batch backlog
+
+**Deck**:
+The PowerPoint file the **Batch run** makes from a **Lesson file**: a title slide, one slide per hanzi with its pinyin, vocab word and example sentence, the connections, a review and a goodbye slide. The **Video** shows these same slides.
+_Avoid_: Slides, presentation, PPT
