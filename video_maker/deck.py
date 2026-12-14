@@ -30,6 +30,7 @@ PANEL = (255, 250, 243)
 BAND = (233, 219, 199)  # bottom band: in the video the spoken line is captioned over it
 SOFT = (120, 104, 96)
 PER_CONNECTION_SLIDE = 4
+PER_REVIEW_SLIDE = 12
 _PUNCT = {"。": ".", "，": ",", "！": "!", "？": "?", "：": ":", "；": ";", "、": ",", "“": '"', "”": '"'}
 
 
@@ -51,6 +52,13 @@ def pinyin_line(text):
     return re.sub(r"\s+", " ", out).strip()
 
 
+def _entry_pinyin(h):
+    """Per-character pinyin for an entry: one hanzi, or a whole word like 脊髓 ("jǐ suǐ" or "jǐsuǐ")."""
+    if len(h["char"]) == 1:
+        return [h["pinyin"]]
+    return _split_pinyin({"word": h["char"], "pinyin": h["pinyin"]})
+
+
 def plan_deck(lesson):
     """The deck's slides, each with the lines spoken over it."""
     intro = lesson["intro"]
@@ -59,7 +67,7 @@ def plan_deck(lesson):
     total = len(lesson["hanzi"])
     for i, h in enumerate(lesson["hanzi"]):
         v = h["vocab"]
-        lines = [Slide("hanzi", _twice(h["char"]), h["char"], h["ko"], caption_pinyin=[h["pinyin"]])]
+        lines = [Slide("hanzi", _twice(h["char"]), h["char"], h["ko"], caption_pinyin=_entry_pinyin(h))]
         if h["explanation"]:
             ex = h["explanation"]
             lines.append(Slide("explain", ex["zh"], ex["zh"], ex["ko"]))
@@ -73,9 +81,12 @@ def plan_deck(lesson):
         chunk = conns[start:start + PER_CONNECTION_SLIDE]
         slides.append(DeckSlide("connections", {"lines": chunk},
                                 [Slide("connection", spoken(c["zh"]), c["zh"], c["ko"]) for c in chunk]))
-    chars = [h["char"] for h in lesson["hanzi"]]
-    slides.append(DeckSlide("review", {"hanzi": lesson["hanzi"]},
-                            [Slide("review", "我们复习一下。" + "，".join(chars) + "。", "我们复习一下。", "복습해 봐요.")]))
+    entries = lesson["hanzi"]
+    for start in range(0, len(entries), PER_REVIEW_SLIDE):
+        chunk = entries[start:start + PER_REVIEW_SLIDE]
+        say = ("我们复习一下。" if start == 0 else "") + "，".join(h["char"] for h in chunk) + "。"
+        slides.append(DeckSlide("review", {"hanzi": chunk},
+                                [Slide("review", say, "我们复习一下。", "복습해 봐요.")]))
     outro = lesson["outro"]
     slides.append(DeckSlide("outro", {"outro": outro}, [Slide("outro", outro["zh"], outro["zh"], outro["ko"])]))
     return slides
@@ -159,7 +170,8 @@ def _title_slide(prs, s, d):
         (ko.strip(), 28, SOFT, False, 10),
     ], align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
     chars = "  ".join(d["chars"])
-    _text(s, 0.8, 4.1, 11.7, 1.2, [(chars, _fit(d["chars"], 40, 14), ACCENT, True)], align=PP_ALIGN.CENTER)
+    if len(chars) <= 44:  # a long word list doesn't fit on one line; the review slides show it instead
+        _text(s, 0.8, 4.1, 11.7, 1.2, [(chars, _fit(chars, 40, 22), ACCENT, True)], align=PP_ALIGN.CENTER)
     _text(s, 0.8, 7.05, 11.7, 0.35, [(CREDIT, 10, SOFT)], align=PP_ALIGN.RIGHT)
 
 
@@ -168,11 +180,19 @@ def _hanzi_slide(prs, s, d, header):
     panel = s.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(0.6), Inches(0.95), Inches(4.2), Inches(4.6))
     _fill(panel, PANEL)
     panel.adjustments[0] = 0.06
-    _icon(s, d.get("icon"), 3.65, 1.1, 1.0)
-    card = [(d["char"], 140, INK), (d["pinyin"], 34, ACCENT, True), (d["ko"], 24, INK, False, 2)]
+    word = len(d["char"]) > 1
+    if word:  # a whole word needs the card's width, so the icon goes underneath
+        _icon(s, d.get("icon"), 2.2, 4.35, 1.0)
+    else:
+        _icon(s, d.get("icon"), 3.65, 1.1, 1.0)
+    big = 140 if len(d["char"]) == 1 else max(min(110, int(270 / len(d["char"]))), 30)  # a whole word fits the card
+    card = [(d["char"], big, INK), (d["pinyin"], 34 if len(d["pinyin"]) <= 14 else max(int(34 * 14 / len(d["pinyin"])), 18), ACCENT, True), (d["ko"], 24, INK, False, 2)]
     if d.get("traditional"):
         card.append((f"繁 {d['traditional']}", 18, SOFT, False, 4))
-    _text(s, 0.6, 1.15, 4.2, 4.3, card, align=PP_ALIGN.CENTER)
+    if word:
+        _text(s, 0.6, 1.05, 4.2, 3.2, card, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    else:
+        _text(s, 0.6, 1.15, 4.2, 4.3, card, align=PP_ALIGN.CENTER)
 
     v = d["vocab"]
     right = []
@@ -211,7 +231,8 @@ def _review_slide(prs, s, d, header):
     size = int(min(66, cell_h * 40))
     for i, h in enumerate(hanzi):
         x, y = 0.8 + (i % cols) * cell_w, 0.95 + (i // cols) * cell_h
-        _text(s, x, y, cell_w, cell_h, [(h["char"], size, INK), (h["pinyin"], max(int(size * 0.3), 12), ACCENT)],
+        word = min(size, int(cell_w * 72 * 0.85 / len(h["char"])))  # whole words shrink to fit their cell
+        _text(s, x, y, cell_w, cell_h, [(h["char"], word, INK), (h["pinyin"], max(int(size * 0.3), 12), ACCENT)],
               align=PP_ALIGN.CENTER)
 
 

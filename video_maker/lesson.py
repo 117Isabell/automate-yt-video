@@ -16,7 +16,8 @@ def _line(obj, where):
     return {"zh": _need(obj, "zh", where), "ko": _need(obj, "ko", where)}
 
 
-def load_lesson(path):
+def load_lesson(path, words=False):
+    """words=True (the Batch run) lets an entry be a whole word, e.g. 脊髓, instead of one hanzi."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -36,7 +37,7 @@ def load_lesson(path):
     for i, h in enumerate(entries):
         where = f"hanzi[{i}]"
         char = _need(h, "char", where)
-        if len(char) != 1:
+        if len(char) != 1 and not words:
             raise LessonError(f"{where}: 'char' must be a single hanzi, got {char!r}")
         trad = h.get("traditional") or None
         vocab = _need(h, "vocab", where)

@@ -18,16 +18,25 @@ import json
 import os
 import shutil
 import sys
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from .daily import MAKING_LOCK, OUT, UPLOADED, prune_videos
 from .deck import build_deck, make_deck_video
 from .icons import CREDIT
-from .lesson import load_lesson
+from .lesson import LessonError, load_lesson
 
 CLAIM = "_claimed.txt"  # in an item: when a batch run started on it, so a second run skips it
 STALE_CLAIM = timedelta(hours=3)  # a claim this old belongs to a run that crashed or whose upload failed
+GEMINI_TRIES = 5  # Gemini's free tier is sometimes busy (503) for a few minutes; the batch waits it out
+GEMINI_WAIT = 90  # seconds between tries
+GEMINI_TIMEOUT = 480  # seconds to wait for one answer; a long word list can take Gemini over 3 minutes
+WORD_LIST_RULES = """
+Extra rules for this material:
+- If the material is a vocabulary list of WORDS (for example medical terms like 脊髓 or 蛛网膜下腔), make exactly one "hanzi" entry per word in the list, in the same order, and do NOT split words into single characters. Put the whole word in "char", its pinyin with tone marks in "pinyin" with syllables separated by spaces (e.g. "jǐ suǐ"), its Korean meaning in "ko", an "icon", and a short beginner "explanation" of the word. For "vocab", give a common short phrase that uses the whole word (e.g. 脊髓损伤), with its pinyin, Korean, and an example sentence. Use the pinyin and meanings printed in the material when they are there. In "connections", show how the words relate (shared characters, parts of the same system).
+- If the material is a list of single hanzi, follow the usual rules.
+"""
 
 
 def _dirs():
@@ -78,9 +87,29 @@ def _paths(item):
     return out, os.path.join(out, "lesson.json"), os.path.join(out, f"{name}.pptx"), os.path.join(out, "video.mp4")
 
 
+def _patient(ask, tries=GEMINI_TRIES, wait=GEMINI_WAIT, sleep=time.sleep):
+    """ask_gemini, but when Gemini is busy, rate-limited or too slow to answer, wait and ask again a few times."""
+    def ask_again(request, api_key):
+        for attempt in range(1, tries + 1):
+            try:
+                return ask(request, api_key)
+            except (LessonError, OSError) as e:  # OSError: a timeout or lost connection while Gemini is slow
+                busy = isinstance(e, OSError) or (
+                    "Gemini did not answer" in str(e) and any(f": {c} " in str(e) for c in (429, 503)))
+                if not busy or attempt == tries:
+                    raise
+                print(f"Gemini is busy or slow ({e!r:.200}; try {attempt} of {tries}); waiting {wait} s",
+                      file=sys.stderr)
+                sleep(wait)
+    return ask_again
+
+
 def _write_lesson(item, lesson_path, ask_gemini):
     """Gemini writes the lesson file from the creator's files (not from our _out/ or claim)."""
+    from functools import partial
     from .gemini import ask_gemini as real_ask, write_lesson
+    if ask_gemini is None and not os.environ.get("GEMINI_API_KEY"):
+        raise LessonError("Set GEMINI_API_KEY (free key from https://aistudio.google.com/apikey)")
     source = os.path.join(item, "_source_view")
     shutil.rmtree(source, ignore_errors=True)
     os.makedirs(source)
@@ -88,7 +117,8 @@ def _write_lesson(item, lesson_path, ask_gemini):
         for name in os.listdir(item):
             if not name.startswith("_") and os.path.isfile(os.path.join(item, name)):
                 os.link(os.path.join(item, name), os.path.join(source, name))
-        write_lesson(source, lesson_path + ".partial", ask=ask_gemini or real_ask)
+        write_lesson(source, lesson_path + ".partial", ask=ask_gemini or _patient(partial(real_ask, timeout=GEMINI_TIMEOUT)),
+                     extra_rules=WORD_LIST_RULES)
         os.replace(lesson_path + ".partial", lesson_path)
     finally:
         shutil.rmtree(source, ignore_errors=True)
@@ -107,7 +137,7 @@ def next_deck(queue_dir, now=None, ask_gemini=None):
         os.makedirs(out, exist_ok=True)
         if not os.path.exists(lesson_path):
             _write_lesson(item, lesson_path, ask_gemini)
-        lesson = load_lesson(lesson_path)
+        lesson = load_lesson(lesson_path, words=True)
         build_deck(lesson, deck)
         description = f"{lesson['description']}\n\n{CREDIT}"
         for name, text in (("title.txt", lesson["title"]), ("description.txt", description)):
@@ -127,7 +157,7 @@ def make_video(item, making_lock_dir, now=None, voice=None):
     try:
         if not os.path.exists(video):
             with _flock(os.path.join(making_lock_dir, MAKING_LOCK)):  # waits while the Daily run makes one
-                lesson = load_lesson(lesson_path)
+                lesson = load_lesson(lesson_path, words=True)
                 partial = os.path.join(out, "video.partial.mp4")
                 make_deck_video(lesson, deck, partial, voice=voice)
                 os.replace(partial, video)
