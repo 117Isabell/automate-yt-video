@@ -4,7 +4,7 @@
     {
       "parameters": {
         "formTitle": "Make videos now (batch)",
-        "formDescription": "Upload screenshots of hanzi lists, a PDF or a text file. Each one becomes a PowerPoint deck (emailed to you) and a video made from those slides, uploaded to YouTube as Private straight away. The weekday queue is not touched.",
+        "formDescription": "Upload screenshots of hanzi lists, a PDF or a text file. Each one becomes a PowerPoint deck and a video made from those slides, uploaded to YouTube as Private straight away; one email brings you both. The weekday queue is not touched.",
         "formFields": {
           "values": [
             {
@@ -45,7 +45,7 @@
         "options": {
           "respondWithOptions": {
             "values": {
-              "formSubmittedText": "Got it! Each deck comes by email first, then its video goes to YouTube. A video can take several minutes."
+              "formSubmittedText": "Got it! When each video is on YouTube, you get one email with the link and its PowerPoint deck. A video can take several minutes."
             }
           },
           "path": "batch-upload"
@@ -191,47 +191,6 @@
     },
     {
       "parameters": {
-        "fileSelector": "={{ $json.deck }}",
-        "options": {}
-      },
-      "id": "b47c4e00-0010-4a51-9b1f-000000000010",
-      "name": "Read deck file",
-      "type": "n8n-nodes-base.readWriteFile",
-      "typeVersion": 1,
-      "position": [
-        1920,
-        0
-      ]
-    },
-    {
-      "parameters": {
-        "sendTo": "={{ $env.NOTIFY_EMAIL }}",
-        "subject": "=Lesson deck: {{ $('Read deck result').last().json.title }}",
-        "emailType": "text",
-        "message": "=Here is the PowerPoint deck for your lesson \"{{ $('Read deck result').last().json.title }}\" (attached).\n\nThe video is being made from these slides now. It will be uploaded to YouTube as Private, and you'll get another email with the link.\n\n(automate-yt-video, batch run)",
-        "options": {
-          "appendAttribution": false,
-          "attachmentsUi": {
-            "attachmentsBinary": [
-              {
-                "property": "data"
-              }
-            ]
-          }
-        }
-      },
-      "id": "b47c4e00-0011-4a51-9b1f-000000000011",
-      "name": "Email me the deck",
-      "type": "n8n-nodes-base.gmail",
-      "typeVersion": 2.1,
-      "position": [
-        2160,
-        0
-      ],
-      "webhookId": "c3d9b2e1-7a4f-4b8e-9c21-0b47c4e000e1"
-    },
-    {
-      "parameters": {
         "command": "=D=\"${BATCH_DONE_DIR:-$REPO_DIR/batch-done}\"; mkdir -p \"$D\"; cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.batch video \"{{ $('Read deck result').last().json.item }}\" 2> \"$D/last-run.log\" || { tail -n 30 \"$D/last-run.log\" >&2; exit 1; }"
       },
       "id": "b47c4e00-0012-4a51-9b1f-000000000012",
@@ -239,7 +198,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        2400,
+        1920,
         0
       ],
       "notes": "Waits if the daily run is making a video, so only one is made at a time."
@@ -253,7 +212,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2640,
+        2160,
         0
       ]
     },
@@ -267,7 +226,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        2880,
+        2400,
         0
       ]
     },
@@ -291,7 +250,7 @@
       "type": "n8n-nodes-base.youTube",
       "typeVersion": 1,
       "position": [
-        3120,
+        2640,
         0
       ]
     },
@@ -304,6 +263,33 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// The video maker prints one JSON line as its last line of output.\nconst lines = String($input.first().json.stdout || '').trim().split('\\n');\nreturn [{ json: JSON.parse(lines[lines.length - 1]) }];"
+      },
+      "id": "b47c4e00-0018-4a51-9b1f-000000000018",
+      "name": "Read archive result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ $json.deck }}",
+        "options": {}
+      },
+      "id": "b47c4e00-0010-4a51-9b1f-000000000010",
+      "name": "Read deck file",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
         3360,
         0
       ]
@@ -311,15 +297,22 @@
     {
       "parameters": {
         "sendTo": "={{ $env.NOTIFY_EMAIL }}",
-        "subject": "=New batch video waiting: {{ $('Read video result').last().json.title }}",
+        "subject": "=New lesson video and deck: {{ $('Read video result').last().json.title }}",
         "emailType": "text",
-        "message": "=The video made from your deck was uploaded to YouTube as Private.\n\nTitle: {{ $('Read video result').last().json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').last().json.uploadId }}/edit\n\n(automate-yt-video, batch run)",
+        "message": "=Your new lesson video was uploaded to YouTube as Private. Its PowerPoint deck is attached.\n\nTitle: {{ $('Read video result').last().json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').last().json.uploadId }}/edit\n\n(automate-yt-video, batch run)",
         "options": {
-          "appendAttribution": false
+          "appendAttribution": false,
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
         }
       },
       "id": "b47c4e00-0017-4a51-9b1f-000000000017",
-      "name": "Email me the link",
+      "name": "Email me the deck and link",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
@@ -428,34 +421,12 @@
       "main": [
         [
           {
-            "node": "Read deck file",
+            "node": "Make video from deck",
             "type": "main",
             "index": 0
           }
         ],
         []
-      ]
-    },
-    "Read deck file": {
-      "main": [
-        [
-          {
-            "node": "Email me the deck",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Email me the deck": {
-      "main": [
-        [
-          {
-            "node": "Make video from deck",
-            "type": "main",
-            "index": 0
-          }
-        ]
       ]
     },
     "Make video from deck": {
@@ -506,14 +477,36 @@
       "main": [
         [
           {
-            "node": "Email me the link",
+            "node": "Read archive result",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Email me the link": {
+    "Read archive result": {
+      "main": [
+        [
+          {
+            "node": "Read deck file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read deck file": {
+      "main": [
+        [
+          {
+            "node": "Email me the deck and link",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email me the deck and link": {
       "main": [
         [
           {

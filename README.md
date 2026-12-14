@@ -109,9 +109,9 @@ For each uploaded file (or one video for all files, as in the daily form) it:
 
 1. writes the lesson with Gemini, like the daily run,
 2. makes a **PowerPoint deck**: a title slide, one slide per hanzi (the hanzi with its pinyin, Korean, icon and explanation, the vocab word with pinyin, and the example sentence with pinyin and Korean), the connections, a review grid and a goodbye slide,
-3. **emails you the deck** (`.pptx` attached),
-4. makes the **video from those same slides**: each slide stays on screen while its lines are read, with the usual caption at the bottom,
-5. uploads it to YouTube as **Private** and emails you the review link, like the daily run,
+3. makes the **video from those same slides**: each slide stays on screen while its lines are read, with the usual caption at the bottom,
+4. uploads it to YouTube as **Private**,
+5. sends you **one email** with the review link and the deck (`.pptx`) attached,
 6. moves on to the next file until `batch-queue/` is empty.
 
 There is no approval step. Open the form at http://localhost:5678/form/batch-upload
@@ -129,12 +129,12 @@ sudo apt install libreoffice-impress poppler-utils   # turns the deck into pictu
 .venv/bin/pip install -r requirements.txt            # adds python-pptx
 ```
 
-Then in n8n: **Workflows → Import from file →** `n8n/batch-run.json`, pick your existing YouTube and Gmail credentials on the *Upload to YouTube*, *Email me the deck* and *Email me the link* nodes, and click **Publish**. It uses the same `.env` settings as the daily run.
+Then in n8n: **Workflows → Import from file →** `n8n/batch-run.json`, pick your existing YouTube and Gmail credentials on the *Upload to YouTube* and *Email me the deck and link* nodes, and click **Publish**. It uses the same `.env` settings as the daily run.
 
 Good to know:
 
 - Only one video is made at a time. If the daily run is making one, the batch waits; if a batch video is being made at 9:00, the daily run tries again at the next hourly check.
-- If something fails (Gemini, the upload), the item stays in `batch-queue/` and the run stops. Click **Run now (leftovers)** in the flow to carry on. An item whose upload failed is skipped for 3 hours, then picked up again with its finished video (you get its deck email again). The error shows in n8n's **Executions** list; the log is `batch-done/last-run.log`.
+- If something fails (Gemini, the upload), the item stays in `batch-queue/` and the run stops. Click **Run now (leftovers)** in the flow to carry on. An item whose upload failed is skipped for 3 hours, then picked up again with its finished video. The error shows in n8n's **Executions** list; the log is `batch-done/last-run.log`.
 - YouTube's free API quota allows about 6 uploads a day in total, so with the daily video that leaves room for about 5 batch videos a day. Any more fail at the upload and can be sent the next day with **Run now (leftovers)**.
 - The deck uses the Noto Sans CJK SC font (set `DECK_FONT` to use another).
 - As in the daily run, `video.mp4` is deleted from `batch-done/` a week after upload; the deck stays.

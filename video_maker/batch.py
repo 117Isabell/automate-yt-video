@@ -7,7 +7,7 @@ n8n calls these in order for each item, and loops until the Batch queue is empty
     python -m video_maker.batch video ITEM  # the deck's slides, narrated -> _out/video.mp4
     python -m video_maker.batch archive ITEM  # after the YouTube upload: move the item to the Batch done archive
 
-n8n emails the deck between the first two and uploads the Video between the last two.
+n8n uploads the Video between the last two, then sends one email with the deck attached and the YouTube link.
 Each command prints one JSON line for n8n. A failure exits non-zero and leaves the item in the Batch queue.
 
 Only one Video is made at a time, Daily or Batch: `video` waits for the Daily run's making lock, and while
@@ -154,7 +154,9 @@ def archive(item, done_dir, now=None):
         with open(os.path.join(target, OUT, UPLOADED), "w", encoding="utf-8") as f:
             f.write(now.isoformat(timespec="seconds") + "\n")
     removed = prune_videos(done_dir, now)
-    return {"status": "archived", "done": target, "videos_removed": removed}
+    deck = _paths(target)[2]
+    return {"status": "archived", "done": target, "deck": deck if os.path.exists(deck) else None,
+            "videos_removed": removed}
 
 
 def main(argv=None):
