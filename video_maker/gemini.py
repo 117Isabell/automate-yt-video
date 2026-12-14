@@ -76,14 +76,14 @@ def _parts(source_dir):
     return parts
 
 
-def ask_gemini(request, api_key):
+def ask_gemini(request, api_key, timeout=180):
     """Send one generateContent request; return the reply text. Kept separate so tests can replace it."""
     errors, reply = [], None
     for model in MODELS:
         req = urllib.request.Request(URL.format(model=model), data=json.dumps(request).encode(),
                                      headers={"Content-Type": "application/json", "x-goog-api-key": api_key})
         try:
-            with urllib.request.urlopen(req, timeout=180) as r:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
                 reply = json.load(r)
             break
         except urllib.error.HTTPError as e:
@@ -98,13 +98,13 @@ def ask_gemini(request, api_key):
         raise LessonError(f"Gemini sent no lesson back: {json.dumps(reply)[:300]}") from e
 
 
-def write_lesson(source_dir, lesson_path, ask=ask_gemini):
+def write_lesson(source_dir, lesson_path, ask=ask_gemini, extra_rules=""):
     """Ask Gemini for a lesson file from the Source material folder and save it. Returns the saved path."""
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key and ask is ask_gemini:
         raise LessonError("Set GEMINI_API_KEY (free key from https://aistudio.google.com/apikey)")
     request = {
-        "contents": [{"role": "user", "parts": [{"text": PROMPT}] + _parts(source_dir)}],
+        "contents": [{"role": "user", "parts": [{"text": PROMPT + extra_rules}] + _parts(source_dir)}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA, "temperature": 0.4},
     }
     text = ask(request, api_key)

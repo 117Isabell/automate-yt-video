@@ -134,6 +134,7 @@ Then in n8n: **Workflows → Import from file →** `n8n/batch-run.json`, pick y
 Good to know:
 
 - Only one video is made at a time. If the daily run is making one, the batch waits; if a batch video is being made at 9:00, the daily run tries again at the next hourly check.
+- A vocabulary list of words (e.g. medical terms) stays as words: one slide per word, with its pinyin, meaning, a phrase and an example sentence. A list of single hanzi works as in the daily run.
 - When Gemini is busy ("high demand") or too slow to answer, the batch waits 90 seconds and asks again, up to 5 times.
 - If something fails (Gemini, the upload), the item stays in `batch-queue/` and the run stops. Click **Run now (leftovers)** in the flow to carry on. An item whose upload failed is skipped for 3 hours, then picked up again with its finished video. The error shows in n8n's **Executions** list; the log is `batch-done/last-run.log`.
 - YouTube's free API quota allows about 6 uploads a day in total, so with the daily video that leaves room for about 5 batch videos a day. Any more fail at the upload and can be sent the next day with **Run now (leftovers)**.

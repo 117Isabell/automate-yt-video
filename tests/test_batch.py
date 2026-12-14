@@ -131,3 +131,20 @@ def test_a_gemini_timeout_is_asked_again():
 
     assert _patient(slow_once, tries=5, wait=7, sleep=waits.append)({}, "k") == REPLY
     assert waits == [7]
+
+
+def test_a_word_list_gets_one_slide_per_word(tmp_path):
+    lesson = load_lesson("tests/fixtures/medical_words_lesson.json", words=True)
+    plan = plan_deck(lesson)
+    assert [s.kind for s in plan].count("hanzi") == 24
+    first = plan[1].lines[0]
+    assert first.caption_zh == "脊髓" and first.caption_pinyin == ["jǐ", "suǐ"]
+    assert [s.kind for s in plan].count("review") == 2  # 12 words per review slide
+    from video_maker.deck import build_deck
+    prs = Presentation(build_deck(lesson, tmp_path / "w.pptx") and tmp_path / "w.pptx")
+    assert len(prs.slides) == len(plan)
+
+
+def test_the_daily_run_still_wants_single_hanzi():
+    with pytest.raises(LessonError, match="single hanzi"):
+        load_lesson("tests/fixtures/medical_words_lesson.json")
