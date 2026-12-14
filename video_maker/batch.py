@@ -18,16 +18,19 @@ import json
 import os
 import shutil
 import sys
+import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from .daily import MAKING_LOCK, OUT, UPLOADED, prune_videos
 from .deck import build_deck, make_deck_video
 from .icons import CREDIT
-from .lesson import load_lesson
+from .lesson import LessonError, load_lesson
 
 CLAIM = "_claimed.txt"  # in an item: when a batch run started on it, so a second run skips it
 STALE_CLAIM = timedelta(hours=3)  # a claim this old belongs to a run that crashed or whose upload failed
+GEMINI_TRIES = 5  # Gemini's free tier is sometimes busy (503) for a few minutes; the batch waits it out
+GEMINI_WAIT = 90  # seconds between tries
 
 
 def _dirs():
@@ -78,9 +81,26 @@ def _paths(item):
     return out, os.path.join(out, "lesson.json"), os.path.join(out, f"{name}.pptx"), os.path.join(out, "video.mp4")
 
 
+def _patient(ask, tries=GEMINI_TRIES, wait=GEMINI_WAIT, sleep=time.sleep):
+    """ask_gemini, but when every model is busy or rate-limited, wait and ask again a few times."""
+    def ask_again(request, api_key):
+        for attempt in range(1, tries + 1):
+            try:
+                return ask(request, api_key)
+            except LessonError as e:
+                busy = "Gemini did not answer" in str(e) and any(f": {c} " in str(e) for c in (429, 503))
+                if not busy or attempt == tries:
+                    raise
+                print(f"Gemini is busy (try {attempt} of {tries}); waiting {wait} s", file=sys.stderr)
+                sleep(wait)
+    return ask_again
+
+
 def _write_lesson(item, lesson_path, ask_gemini):
     """Gemini writes the lesson file from the creator's files (not from our _out/ or claim)."""
     from .gemini import ask_gemini as real_ask, write_lesson
+    if ask_gemini is None and not os.environ.get("GEMINI_API_KEY"):
+        raise LessonError("Set GEMINI_API_KEY (free key from https://aistudio.google.com/apikey)")
     source = os.path.join(item, "_source_view")
     shutil.rmtree(source, ignore_errors=True)
     os.makedirs(source)
@@ -88,7 +108,7 @@ def _write_lesson(item, lesson_path, ask_gemini):
         for name in os.listdir(item):
             if not name.startswith("_") and os.path.isfile(os.path.join(item, name)):
                 os.link(os.path.join(item, name), os.path.join(source, name))
-        write_lesson(source, lesson_path + ".partial", ask=ask_gemini or real_ask)
+        write_lesson(source, lesson_path + ".partial", ask=ask_gemini or _patient(real_ask))
         os.replace(lesson_path + ".partial", lesson_path)
     finally:
         shutil.rmtree(source, ignore_errors=True)

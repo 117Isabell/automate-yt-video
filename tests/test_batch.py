@@ -6,7 +6,7 @@ import pytest
 from pptx import Presentation
 
 from video_maker import LessonError
-from video_maker.batch import archive, make_video, next_deck
+from video_maker.batch import _patient, archive, make_video, next_deck
 from video_maker.deck import pinyin_line, plan_deck
 from video_maker.lesson import load_lesson
 from video_maker.voice import ToneVoice
@@ -87,3 +87,34 @@ def test_video_is_made_from_the_deck_then_archived(tmp_path):
     assert done["deck"].endswith("batch-done/2026-12-14_120000_a/_out/2026-12-14_120000_a.pptx")
     assert (tmp_path / "batch-done" / "2026-12-14_120000_a" / "_out" / "video.mp4").exists()
     assert not (tmp_path / "batch-done" / "2026-12-14_120000_a" / "_claimed.txt").exists()
+
+
+def test_a_busy_gemini_is_asked_again_after_a_wait():
+    calls, waits = [], []
+
+    def busy_twice(req, key):
+        calls.append(1)
+        if len(calls) < 3:
+            raise LessonError("Gemini did not answer: gemini-3.5-flash: 503 high demand | gemini-flash-latest: 503 x")
+        return REPLY
+
+    assert _patient(busy_twice, tries=5, wait=7, sleep=waits.append)({}, "k") == REPLY
+    assert len(calls) == 3 and waits == [7, 7]
+
+
+def test_other_gemini_errors_and_the_last_busy_try_are_not_retried():
+    waits = []
+
+    def bad_key(req, key):
+        raise LessonError("Gemini did not answer: gemini-3.5-flash: 400 API key not valid")
+
+    with pytest.raises(LessonError, match="400"):
+        _patient(bad_key, tries=5, wait=7, sleep=waits.append)({}, "k")
+    assert waits == []
+
+    def always_busy(req, key):
+        raise LessonError("Gemini did not answer: gemini-3.5-flash: 503 busy")
+
+    with pytest.raises(LessonError, match="503"):
+        _patient(always_busy, tries=3, wait=7, sleep=waits.append)({}, "k")
+    assert waits == [7, 7]
