@@ -4,7 +4,7 @@
     {
       "parameters": {
         "formTitle": "Make videos now (batch)",
-        "formDescription": "Upload screenshots of hanzi lists, a PDF or a text file. Each one becomes a PowerPoint deck and a video made from those slides, uploaded to YouTube as Private straight away; one email brings you both. The weekday queue is not touched.",
+        "formDescription": "Upload screenshots of hanzi lists, a PDF or a text file. Each one becomes a PowerPoint deck and a video made from those slides, uploaded to YouTube as Private straight away, and a lesson page on your website with the slides and the video. One email brings you both links. The weekday queue is not touched.",
         "formFields": {
           "values": [
             {
@@ -31,7 +31,12 @@
             },
             {
               "fieldLabel": "Short name",
-              "placeholder": "e.g. family",
+              "placeholder": "e.g. nervous-system (the end of the lesson page address)",
+              "requiredField": false
+            },
+            {
+              "fieldLabel": "Course",
+              "placeholder": "e.g. chinese-for-doctors (lesson pages are grouped by course)",
               "requiredField": false
             },
             {
@@ -45,7 +50,7 @@
         "options": {
           "respondWithOptions": {
             "values": {
-              "formSubmittedText": "Got it! When each video is on YouTube, you get one email with the link and its PowerPoint deck. A video can take several minutes."
+              "formSubmittedText": "Got it! When each video is on YouTube, you get one email with the video link and the lesson page link. A video can take several minutes."
             }
           },
           "path": "batch-upload"
@@ -63,7 +68,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// One Batch queue folder per lesson (not the daily Queue), named by upload time (Budapest) so alphabetical order = oldest first.\n// By default each uploaded file is its own lesson (one video each, in the order picked);\n// \"All files make one video\" keeps them together, e.g. several photos for one slideshow.\nif (!$env.REPO_DIR) throw new Error('REPO_DIR is not set; start n8n with n8n/start.sh');\nconst queue = $env.BATCH_QUEUE_DIR || `${$env.REPO_DIR}/batch-queue`;\nconst form = $input.first();\nconst stamp = $now.setZone('Europe/Budapest').toFormat('yyyy-LL-dd_HHmmss');\nconst slug = String(form.json['Short name'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);\nconst files = Object.entries(form.binary || {});\nif (files.length === 0) throw new Error('No files were uploaded');\nconst together = form.json['Several files'] === 'All files make one video' || files.length === 1;\nconst folderFor = (i) => `${queue}/${stamp}${together ? '' : '-' + String(i + 1).padStart(2, '0')}${slug ? '_' + slug : ''}`;\nconst folders = together ? [folderFor(0)] : files.map((_, i) => folderFor(i));\nconst out = files.map(([key, file], i) => ({\n  json: { folder: folderFor(together ? 0 : i), fileName: file.fileName || key, folders },\n  binary: { data: file },\n}));\nconst note = String(form.json['Note'] || '').trim();\nif (note) {\n  for (const folder of folders) {\n    const data = await this.helpers.prepareBinaryData(Buffer.from(note + '\\n', 'utf8'), 'note.txt', 'text/plain');\n    out.push({ json: { folder, fileName: 'note.txt', folders }, binary: { data } });\n  }\n}\nreturn out;"
+        "jsCode": "// One Batch queue folder per lesson (not the daily Queue), named by upload time (Budapest) so alphabetical order = oldest first.\n// By default each uploaded file is its own lesson (one video each, in the order picked);\n// \"All files make one video\" keeps them together, e.g. several photos for one slideshow.\nif (!$env.REPO_DIR) throw new Error('REPO_DIR is not set; start n8n with n8n/start.sh');\nconst queue = $env.BATCH_QUEUE_DIR || `${$env.REPO_DIR}/batch-queue`;\nconst form = $input.first();\nconst stamp = $now.setZone('Europe/Budapest').toFormat('yyyy-LL-dd_HHmmss');\nconst slug = String(form.json['Short name'] || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);\nconst files = Object.entries(form.binary || {});\nif (files.length === 0) throw new Error('No files were uploaded');\nconst together = form.json['Several files'] === 'All files make one video' || files.length === 1;\nconst folderFor = (i) => `${queue}/${stamp}${together ? '' : '-' + String(i + 1).padStart(2, '0')}${slug ? '_' + slug : ''}`;\nconst folders = together ? [folderFor(0)] : files.map((_, i) => folderFor(i));\nconst out = files.map(([key, file], i) => ({\n  json: { folder: folderFor(together ? 0 : i), fileName: file.fileName || key, folders },\n  binary: { data: file },\n}));\n// The Course groups lesson pages on the website: /lessons/<course>/<short name>. Starts with \"_\" so Gemini ignores it.\nconst course = String(form.json['Course'] || '').trim();\nif (course) {\n  for (const folder of folders) {\n    const data = await this.helpers.prepareBinaryData(Buffer.from(course + '\\n', 'utf8'), '_course.txt', 'text/plain');\n    out.push({ json: { folder, fileName: '_course.txt', folders }, binary: { data } });\n  }\n}\nconst note = String(form.json['Note'] || '').trim();\nif (note) {\n  for (const folder of folders) {\n    const data = await this.helpers.prepareBinaryData(Buffer.from(note + '\\n', 'utf8'), 'note.txt', 'text/plain');\n    out.push({ json: { folder, fileName: 'note.txt', folders }, binary: { data } });\n  }\n}\nreturn out;"
       },
       "id": "b47c4e00-0002-4a51-9b1f-000000000002",
       "name": "One item per file",
@@ -282,41 +287,47 @@
     },
     {
       "parameters": {
-        "fileSelector": "={{ $json.deck }}",
-        "options": {}
+        "command": "=D=\"${BATCH_DONE_DIR:-$REPO_DIR/batch-done}\"; cd \"$REPO_DIR\" && \"$VIDEO_MAKER_PYTHON\" -m video_maker.batch publish \"{{ $json.done }}\" \"{{ $('Upload to YouTube (Private)').last().json.uploadId }}\" 2> \"$D/last-publish.log\" || { tail -n 30 \"$D/last-publish.log\" >&2; exit 1; }"
       },
-      "id": "b47c4e00-0010-4a51-9b1f-000000000010",
-      "name": "Read deck file",
-      "type": "n8n-nodes-base.readWriteFile",
+      "id": "b47c4e00-0020-4a51-9b1f-000000000020",
+      "name": "Publish lesson page",
+      "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
         3360,
+        0
+      ],
+      "notes": "Commits the slides and video to the website repo; Vercel puts the page online about a minute later. Never stops the run: a problem is reported in the email."
+    },
+    {
+      "parameters": {
+        "jsCode": "// The video maker prints one JSON line as its last line of output.\nconst lines = String($input.first().json.stdout || '').trim().split('\\n');\nreturn [{ json: JSON.parse(lines[lines.length - 1]) }];"
+      },
+      "id": "b47c4e00-0021-4a51-9b1f-000000000021",
+      "name": "Read page result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3600,
         0
       ]
     },
     {
       "parameters": {
         "sendTo": "={{ $env.NOTIFY_EMAIL }}",
-        "subject": "=New lesson video and deck: {{ $('Read video result').last().json.title }}",
+        "subject": "=New lesson: {{ $('Read video result').last().json.title }}",
         "emailType": "text",
-        "message": "=Your new lesson video was uploaded to YouTube as Private. Its PowerPoint deck is attached.\n\nTitle: {{ $('Read video result').last().json.title }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').last().json.uploadId }}/edit\n\n(automate-yt-video, batch run)",
+        "message": "=Your new lesson video was uploaded to YouTube as Private.\n\nTitle: {{ $('Read video result').last().json.title }}\n\nVideo: https://youtu.be/{{ $('Upload to YouTube (Private)').last().json.uploadId }}\nReview it and make it Public here: https://studio.youtube.com/video/{{ $('Upload to YouTube (Private)').last().json.uploadId }}/edit\n\n{{ $json.status === 'published' ? 'Lesson page (slides and video, online in about a minute): ' + $json.url + '\\nThe video plays on the page once it is Public or Unlisted.' : 'The lesson page was not published: ' + ($json.reason || $json.error) + '\\nThe deck is on your laptop: ' + $('Read archive result').last().json.deck }}\n\n(automate-yt-video, batch run)",
         "options": {
-          "appendAttribution": false,
-          "attachmentsUi": {
-            "attachmentsBinary": [
-              {
-                "property": "data"
-              }
-            ]
-          }
+          "appendAttribution": false
         }
       },
       "id": "b47c4e00-0017-4a51-9b1f-000000000017",
-      "name": "Email me the deck and link",
+      "name": "Email me the links",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        3600,
+        3840,
         0
       ],
       "webhookId": "c3d9b2e1-7a4f-4b8e-9c21-0b47c4e000e2",
@@ -488,25 +499,36 @@
       "main": [
         [
           {
-            "node": "Read deck file",
+            "node": "Publish lesson page",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Read deck file": {
+    "Publish lesson page": {
       "main": [
         [
           {
-            "node": "Email me the deck and link",
+            "node": "Read page result",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Email me the deck and link": {
+    "Read page result": {
+      "main": [
+        [
+          {
+            "node": "Email me the links",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email me the links": {
       "main": [
         [
           {

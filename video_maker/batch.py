@@ -6,8 +6,10 @@ n8n calls these in order for each item, and loops until the Batch queue is empty
     python -m video_maker.batch next-deck   # oldest waiting item -> lesson file + PowerPoint deck (in _out/)
     python -m video_maker.batch video ITEM  # the deck's slides, narrated -> _out/video.mp4
     python -m video_maker.batch archive ITEM  # after the YouTube upload: move the item to the Batch done archive
+    python -m video_maker.batch publish DONE_ITEM YOUTUBE_ID  # the lesson's page on the website (see site.py)
 
-n8n uploads the Video between the last two, then sends one email with the deck attached and the YouTube link.
+n8n uploads the Video between `video` and `archive`, then publishes the lesson page and sends one email with the
+YouTube link and the lesson page link.
 Each command prints one JSON line for n8n. A failure exits non-zero and leaves the item in the Batch queue.
 
 Only one Video is made at a time, Daily or Batch: `video` waits for the Daily run's making lock, and while
@@ -199,6 +201,9 @@ def main(argv=None):
         result = make_video(argv[1], making_lock_dir)
     elif argv[:1] == ["archive"] and len(argv) == 2:
         result = archive(argv[1], done_dir)
+    elif argv[:1] == ["publish"] and len(argv) == 3:
+        from .site import publish
+        result = publish(argv[1], argv[2])
     else:
         print(__doc__, file=sys.stderr)
         return 2
