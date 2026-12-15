@@ -111,8 +111,9 @@ For each uploaded file (or one video for all files, as in the daily form) it:
 2. makes a **PowerPoint deck**: a title slide, one slide per hanzi (the hanzi with its pinyin, Korean, icon and explanation, the vocab word with pinyin, and the example sentence with pinyin and Korean), the connections, a review grid and a goodbye slide,
 3. makes the **video from those same slides**: each slide stays on screen while its lines are read, with the usual caption at the bottom,
 4. uploads it to YouTube as **Private**,
-5. sends you **one email** with the review link and the deck (`.pptx`) attached,
-6. moves on to the next file until `batch-queue/` is empty.
+5. publishes a **lesson page** on your website with the slides, the video and the word list (see *Lesson pages* below),
+6. sends you **one email** with the video link, the YouTube Studio review link and the lesson page link,
+7. moves on to the next file until `batch-queue/` is empty.
 
 There is no approval step. Open the form at http://localhost:5678/form/batch-upload
 
@@ -120,6 +121,7 @@ There is no approval step. Open the form at http://localhost:5678/form/batch-upl
 python -m video_maker.batch next-deck     # oldest waiting batch item -> lesson.json + <name>.pptx in its _out/
 python -m video_maker.batch video ITEM    # the deck's slides, narrated -> _out/video.mp4
 python -m video_maker.batch archive ITEM  # after the upload: move the item to batch-done/
+python -m video_maker.batch publish DONE_ITEM YOUTUBE_ID  # the lesson page on your website
 ```
 
 Setup, once:
@@ -129,7 +131,7 @@ sudo apt install libreoffice-impress poppler-utils   # turns the deck into pictu
 .venv/bin/pip install -r requirements.txt            # adds python-pptx
 ```
 
-Then in n8n: **Workflows → Import from file →** `n8n/batch-run.json`, pick your existing YouTube and Gmail credentials on the *Upload to YouTube* and *Email me the deck and link* nodes, and click **Publish**. It uses the same `.env` settings as the daily run.
+Then in n8n: **Workflows → Import from file →** `n8n/batch-run.json`, pick your existing YouTube and Gmail credentials on the *Upload to YouTube* and *Email me the links* nodes, and click **Publish**. It uses the same `.env` settings as the daily run.
 
 Good to know:
 
@@ -140,6 +142,36 @@ Good to know:
 - YouTube's free API quota allows about 6 uploads a day in total, so with the daily video that leaves room for about 5 batch videos a day. Any more fail at the upload and can be sent the next day with **Run now (leftovers)**.
 - The deck uses the Noto Sans CJK SC font (set `DECK_FONT` to use another).
 - As in the daily run, `video.mp4` is deleted from `batch-done/` a week after upload; the deck stays.
+
+### Lesson pages on your website
+
+Each batch lesson gets a page on your Vercel site (the `language_site` repo), for example
+`https://languagelearningwithisabell.vercel.app/lessons/chinese-for-doctors/nervous-system`:
+the slides to click through, the YouTube video, the word list and the deck to download.
+The middle part is the **Course** you type in the batch form (`general` when empty) and the last part is the **Short name**
+(the upload time when there is none). If that name is already used in the course, the upload time is added.
+`/lessons` lists the courses and each course page lists its lessons.
+
+The flow adds one commit to the site repo through GitHub's API (slides as JPEG pictures, about 2 to 3 MB a lesson with the deck)
+and Vercel publishes it about a minute later. Nothing else runs on Vercel, so its free Hobby plan is enough.
+The video is uploaded as Private, so on the page it only plays once you make it **Public** or **Unlisted** in YouTube Studio.
+
+Setup, once (free):
+
+1. On GitHub: **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
+   Repository access: **Only select repositories → language_site**. Permissions: **Contents: Read and write**. Copy the token.
+2. Add it to `.env` and restart n8n:
+
+   ```
+   SITE_GITHUB_TOKEN=github_pat_...
+   SITE_URL=https://languagelearningwithisabell.vercel.app   # optional, this is the default
+   SITE_REPO=117Isabell/language_site                         # optional, this is the default
+   ```
+
+Without the token the run still works; the email says the page was not published and where the deck is on your laptop.
+A page that failed (or a lesson from before this existed) can be published by hand from its `batch-done/` folder:
+`python -m video_maker.batch publish batch-done/<item> <YouTube video id>`. Publishing again updates the same page.
+To take a lesson down, delete its `content/lessons/<course>/<lesson>.json` and `public/lesson-files/<course>/<lesson>/` in the site repo.
 
 ## Start n8n at login
 

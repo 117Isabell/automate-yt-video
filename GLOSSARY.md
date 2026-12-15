@@ -63,3 +63,11 @@ _Avoid_: Batch backlog
 **Deck**:
 The PowerPoint file the **Batch run** makes from a **Lesson file**: a title slide, one slide per hanzi with its pinyin, vocab word and example sentence, the connections, a review and a goodbye slide. The **Video** shows these same slides.
 _Avoid_: Slides, presentation, PPT
+
+**Lesson page**:
+The page on the **Creator**'s website that the **Batch run** publishes for each lesson: the **Deck**'s slides, the **Video** and the word list, at `/lessons/<course>/<lesson>`. The email links to it.
+_Avoid_: Post, blog entry
+
+**Course**:
+A group of **Lesson pages** on the website (for example Chinese for Doctors), chosen on the batch form.
+_Avoid_: Category, series
