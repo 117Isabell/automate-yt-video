@@ -54,7 +54,21 @@ def test_deck_has_a_slide_per_card_with_pinyin(tmp_path):
     plan = plan_deck(load_lesson(q / "2026-12-14_120000-01_family" / "_out" / "lesson.json"))
     assert len(prs.slides) == len(plan)
     text = " ".join(sh.text_frame.text for sh in prs.slides[1].shapes if sh.has_text_frame)
-    assert "家" in text and "jiā" in text and "我爱我的家人。" in text and "wǒ ài wǒ de jiā rén." in text
+    assert "家" in text and "jiā" in text and "爱" in text and "ài" in text
+    assert "繁" not in text  # no traditional characters on the slides
+    assert "Learn Chinese with Isabell" in text
+
+
+def test_each_pinyin_syllable_sits_right_above_its_character(tmp_path):
+    from video_maker.deck import build_deck
+    lesson = load_lesson("lessons/family.json")
+    build_deck(lesson, tmp_path / "d.pptx")
+    boxes = [(sh.text_frame.text, sh) for sh in Presentation(tmp_path / "d.pptx").slides[1].shapes
+             if sh.has_text_frame]
+    hanzi = next(sh for t, sh in boxes if t == "爱")  # from the example sentence 我爱我的家人。
+    py = next(sh for t, sh in boxes if t == "ài")
+    assert py.left + py.width // 2 == hanzi.left + hanzi.width // 2
+    assert py.top < hanzi.top
 
 
 def test_a_claimed_item_is_skipped_by_a_second_run(tmp_path):

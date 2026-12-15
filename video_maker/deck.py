@@ -18,14 +18,16 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
-from pypinyin import Style, lazy_pinyin
+from PIL import ImageFont
+from pypinyin import Style, lazy_pinyin, pinyin as char_pinyin
 
-from .frames import ACCENT, BG, INK, W, H, _caption
+from .frames import ACCENT, BG, INK, W, H, _caption, _font_file
 from .icons import CREDIT, icon_path
 from .maker import FADE, PAUSE, _sh, _wav_seconds
 from .outline import Slide, _split_pinyin, _twice, spoken
 
 FONT = os.environ.get("DECK_FONT", "Noto Sans CJK SC")
+BRAND = os.environ.get("DECK_BRAND", "Learn Chinese with Isabell")  # small, bottom right of every slide
 PANEL = (255, 250, 243)
 BAND = (233, 219, 199)  # bottom band: in the video the spoken line is captioned over it
 SOFT = (120, 104, 96)
@@ -118,13 +120,13 @@ def _run_font(run, size, color, bold=False):
         el.set("typeface", FONT)
 
 
-def _text(slide, x, y, w, h, paragraphs, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP):
+def _text(slide, x, y, w, h, paragraphs, align=PP_ALIGN.LEFT, anchor=MSO_ANCHOR.TOP, margin=0.05):
     """paragraphs: list of (text, size, color[, bold[, space_before]]) or lists of such runs for one line."""
     box = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
     tf = box.text_frame
     tf.word_wrap = True
     tf.vertical_anchor = anchor
-    tf.margin_left = tf.margin_right = Inches(0.05)
+    tf.margin_left = tf.margin_right = Inches(margin)
     tf.margin_top = tf.margin_bottom = Inches(0.02)
     for i, para in enumerate(paragraphs):
         runs = para if isinstance(para, list) else [para]
@@ -144,11 +146,82 @@ def _fit(text, size, chars_at_size):
     return size if len(text) <= chars_at_size else max(int(size * chars_at_size / len(text)), int(size * 0.6))
 
 
+_MEASURE = {}
+
+
+def _width(text, pt):
+    """Width of text in inches at a font size, measured with the CJK font the video uses."""
+    if pt not in _MEASURE:
+        _MEASURE[pt] = ImageFont.truetype(_font_file(), pt * 4)
+    return _MEASURE[pt].getlength(text) / 4 / 72
+
+
+def _syllables(text):
+    """One pinyin syllable per character ('' for punctuation and other non-hanzi)."""
+    out = []
+    for ch, py in zip(text, char_pinyin(text, style=Style.TONE, errors=lambda x: list(x))):
+        out.append("" if py[0] == ch else py[0])
+    return out
+
+
+def _ruby(slide, x, y, max_w, text, zh_pt, color=INK, bold=False, center=False, given=None):
+    """Hanzi with each pinyin syllable centred right above its own character, wrapped to max_w.
+
+    Every character is its own small text box (pinyin box above it), so the pinyin can never drift.
+    Returns the height used, in inches.
+    """
+    pys = given if given and len(given) == len(text) else _syllables(text)
+
+    def measure(zh_pt):
+        py_pt = max(round(zh_pt * 0.48), 10)
+        return py_pt, [(ch, py, max(_width(ch, zh_pt), _width(py, py_pt) + 0.03 if py else 0))
+                       for ch, py in zip(text, pys)]
+
+    py_pt, cells = measure(zh_pt)
+    full = sum(c[2] for c in cells)
+    if max_w < full <= max_w / 0.75:  # a little too long: shrink to one line rather than leave a word alone
+        zh_pt = int(zh_pt * max_w / full)
+        py_pt, cells = measure(zh_pt)
+    lines, line, used = [], [], 0.0
+    for c in cells:
+        # leave room for a closing punctuation mark, which never starts a line
+        if line and used + c[2] > max_w - zh_pt / 72 and c[0] not in "，。！？、；：,.!?）)":  # no punctuation at a line start
+            lines.append(line)
+            line, used = [], 0.0
+        line.append(c)
+        used += c[2]
+    if line:
+        lines.append(line)
+    py_h, zh_h = py_pt * 1.35 / 72, zh_pt * 1.3 / 72
+    for n, line in enumerate(lines):
+        width = sum(c[2] for c in line)
+        cx = x + (max_w - width) / 2 if center else x
+        top = y + n * (py_h + zh_h)
+        for ch, py, w in line:
+            if py:
+                _text(slide, cx - 0.1, top, w + 0.2, py_h, [(py, py_pt, ACCENT)], align=PP_ALIGN.CENTER,
+                      margin=0)
+            _text(slide, cx - 0.1, top + py_h, w + 0.2, zh_h, [(ch, zh_pt, color, bold)], align=PP_ALIGN.CENTER,
+                  margin=0)
+            cx += w
+    return len(lines) * (py_h + zh_h)
+
+
+def _plain(slide, x, y, w, text, pt, color, center=False):
+    """A plain line (Korean, labels) that may wrap; returns the height used, in inches."""
+    lines = max(1, -(-_width(text, pt) // (w - 0.15)))
+    h = lines * pt * 1.35 / 72
+    _text(slide, x, y, w, h, [(text, pt, color)], align=PP_ALIGN.CENTER if center else PP_ALIGN.LEFT)
+    return h
+
+
 def _background(prs, slide, header=None, counter=None):
     bg =slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, 0, prs.slide_width, prs.slide_height)
     _fill(bg, BG)
     band = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, 0, Inches(5.8), prs.slide_width, Inches(1.7))
     _fill(band, BAND)
+    if BRAND:
+        _text(slide, 7.25, 7.1, 5.5, 0.32, [(BRAND, 11, SOFT)], align=PP_ALIGN.RIGHT)
     if header:
         _text(slide, 0.6, 0.3, 6.6, 0.5, [(header, 16, ACCENT, True)])
     if counter:
@@ -164,15 +237,13 @@ def _icon(slide, emoji, x, y, size):
 def _title_slide(prs, s, d):
     zh, _, ko = d["title"].partition("|")
     _background(prs, s)
-    _text(s, 0.8, 0.9, 11.7, 3.0, [
-        (zh.strip(), _fit(zh.strip(), 48, 18), INK, True),
-        (pinyin_line(zh.strip()), 20, ACCENT, False, 4),
-        (ko.strip(), 28, SOFT, False, 10),
-    ], align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    y = 1.2 + _ruby(s, 0.8, 1.2, 11.7, zh.strip(), _fit(zh.strip(), 48, 18), bold=True, center=True)
+    if ko.strip():
+        _plain(s, 0.8, y + 0.15, 11.7, ko.strip(), 28, SOFT, center=True)
     chars = "  ".join(d["chars"])
     if len(chars) <= 44:  # a long word list doesn't fit on one line; the review slides show it instead
         _text(s, 0.8, 4.1, 11.7, 1.2, [(chars, _fit(chars, 40, 22), ACCENT, True)], align=PP_ALIGN.CENTER)
-    _text(s, 0.8, 7.05, 11.7, 0.35, [(CREDIT, 10, SOFT)], align=PP_ALIGN.RIGHT)
+    _text(s, 0.6, 7.1, 6.5, 0.32, [(CREDIT, 10, SOFT)])  # bottom left; the brand is bottom right
 
 
 def _hanzi_slide(prs, s, d, header):
@@ -187,39 +258,33 @@ def _hanzi_slide(prs, s, d, header):
         _icon(s, d.get("icon"), 3.65, 1.1, 1.0)
     big = 140 if len(d["char"]) == 1 else max(min(110, int(270 / len(d["char"]))), 30)  # a whole word fits the card
     card = [(d["char"], big, INK), (d["pinyin"], 34 if len(d["pinyin"]) <= 14 else max(int(34 * 14 / len(d["pinyin"])), 18), ACCENT, True), (d["ko"], 24, INK, False, 2)]
-    if d.get("traditional"):
-        card.append((f"繁 {d['traditional']}", 18, SOFT, False, 4))
     if word:
         _text(s, 0.6, 1.05, 4.2, 3.2, card, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
     else:
         _text(s, 0.6, 1.15, 4.2, 4.3, card, align=PP_ALIGN.CENTER)
 
     v = d["vocab"]
-    right = []
+    x, w, y = 5.2, 7.6, 0.95
     if d.get("explanation"):
         ex = d["explanation"]
-        right += [(ex["zh"], _fit(ex["zh"], 22, 26), INK),
-                  (pinyin_line(ex["zh"]), 13, ACCENT),
-                  (ex["ko"], 14, SOFT, False, 2)]
-    right.append([("词语  ", 14, SOFT, False, 16 if right else 0), (v["word"], 36, INK, True),
-                  ("   " + v["pinyin"], 22, ACCENT)])
-    right.append((v["ko"], 16, SOFT))
+        y += _ruby(s, x, y, w, ex["zh"], 22)
+        y += _plain(s, x, y, w, ex["ko"], 14, SOFT) + 0.2
+    _text(s, x, y + 0.05, 0.7, 0.3, [("词语", 13, SOFT)])
+    y += _ruby(s, x + 0.7, y, w - 0.7, v["word"], 32, bold=True, given=_split_pinyin(v))  # the lesson's own pinyin
+    y += _plain(s, x, y, w, v["ko"], 15, SOFT) + 0.2
     if v.get("example"):
         ex = v["example"]
-        right += [[("例句  ", 14, SOFT, False, 14), (ex["zh"], _fit(ex["zh"], 24, 22), INK)],
-                  (pinyin_line(ex["zh"]), 14, ACCENT),
-                  (ex["ko"], 15, SOFT, False, 2)]
-    _text(s, 5.2, 1.0, 7.6, 4.6, right)
+        _text(s, x, y + 0.05, 0.7, 0.3, [("例句", 13, SOFT)])
+        y += _ruby(s, x + 0.7, y, w - 0.7, ex["zh"], 22)
+        _plain(s, x, y, w, ex["ko"], 14, SOFT)
 
 
 def _connections_slide(prs, s, d, header):
     _background(prs, s, header, "汉字的关系 · 한자의 연결")
-    paras = []
-    for i, line in enumerate(d["lines"]):
-        paras += [(line["zh"], _fit(line["zh"], 24, 34), INK, True, 0 if i == 0 else 14),
-                  (pinyin_line(spoken(line["zh"])), 13, ACCENT),
-                  (line["ko"], 15, SOFT)]
-    _text(s, 0.8, 0.95, 11.7, 4.7, paras)
+    y = 0.95
+    for line in d["lines"]:
+        y += _ruby(s, 0.8, y, 11.7, line["zh"], 20 if len(d["lines"]) > 3 else 22, bold=True)
+        y += _plain(s, 0.8, y, 11.7, line["ko"], 13, SOFT) + 0.1
 
 
 def _review_slide(prs, s, d, header):
@@ -240,10 +305,8 @@ def _review_slide(prs, s, d, header):
 def _outro_slide(prs, s, d, header):
     _background(prs, s, header)
     o = d["outro"]
-    _text(s, 0.8, 1.0, 11.7, 4.5, [(o["zh"], _fit(o["zh"], 34, 30), INK, True),
-                                     (pinyin_line(o["zh"]), 16, ACCENT, False, 6),
-                                     (o["ko"], 20, SOFT, False, 10)],
-          align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    y = 1.6 + _ruby(s, 0.8, 1.6, 11.7, o["zh"], _fit(o["zh"], 34, 30), bold=True, center=True)
+    _plain(s, 0.8, y + 0.15, 11.7, o["ko"], 20, SOFT, center=True)
 
 
 def build_deck(lesson, pptx_path, plan=None):

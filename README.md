@@ -140,7 +140,7 @@ Good to know:
 - When Gemini is busy ("high demand") or too slow to answer, the batch waits 90 seconds and asks again, up to 5 times.
 - If something fails (Gemini, the upload), the item stays in `batch-queue/` and the run stops. Click **Run now (leftovers)** in the flow to carry on. An item whose upload failed is skipped for 3 hours, then picked up again with its finished video. The error shows in n8n's **Executions** list; the log is `batch-done/last-run.log`.
 - YouTube's free API quota allows about 6 uploads a day in total, so with the daily video that leaves room for about 5 batch videos a day. Any more fail at the upload and can be sent the next day with **Run now (leftovers)**.
-- The deck uses the Noto Sans CJK SC font (set `DECK_FONT` to use another).
+- The deck uses the Noto Sans CJK SC font (set `DECK_FONT` to use another). Every Chinese line on a slide has its pinyin syllable right above each character, traditional characters are left out, and each slide has a small "Learn Chinese with Isabell" at the bottom right (set `DECK_BRAND` to change it, or to empty to leave it out).
 - As in the daily run, `video.mp4` is deleted from `batch-done/` a week after upload; the deck stays.
 
 ### Lesson pages on your website
