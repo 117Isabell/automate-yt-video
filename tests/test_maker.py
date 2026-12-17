@@ -65,3 +65,13 @@ def test_long_card_text_fits_inside_the_frame(tmp_path):
     for x in list(range(0, 100)) + list(range(1820, 1920)):
         for y in range(200, 700, 10):
             assert img.getpixel((x, y)) == bg
+
+
+def test_cards_get_tone_marked_pinyin():
+    from video_maker.frames import pinyin_line
+    assert pinyin_line("我爱我的家人。") == "wǒ ài wǒ de jiā rén."
+    assert pinyin_line("父和母，是父母。") == "fù hé mǔ, shì fù mǔ."
+    from video_maker.lesson import load_lesson
+    from video_maker.outline import build_outline
+    review = [s for s in build_outline(load_lesson(LESSON)) if s.kind == "review"][0]
+    assert review.data["pinyin"][review.data["chars"].index("子")] == "zǐ"
