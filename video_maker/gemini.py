@@ -90,6 +90,8 @@ def ask_gemini(request, api_key, timeout=180):
             errors.append(f"{model}: {e.code} {e.read().decode(errors='replace')[:200]}")
             if e.code not in (404, 429, 503):  # only move on when the model is gone or busy
                 break
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as e:  # too slow or offline: try the next model
+            errors.append(f"{model}: {getattr(e, 'reason', None) or e or type(e).__name__}")
     if reply is None:
         raise LessonError("Gemini did not answer: " + " | ".join(errors))
     try:
