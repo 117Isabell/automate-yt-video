@@ -71,3 +71,38 @@ def test_caption_pinyin_stays_lined_up_with_mixed_text(tmp_path):
     assert (tmp_path / "f.png").exists() is False
     draw_frame(slide, tmp_path / "f.png")
     assert (tmp_path / "f.png").exists()
+
+
+def _fake_urlopen(answers, tried):
+    """urlopen that answers each model in turn: an exception to raise, or a reply dict."""
+    import io
+
+    def urlopen(req, timeout=None):
+        tried.append(req.full_url)
+        answer = answers[len(tried) - 1]
+        if isinstance(answer, BaseException):
+            raise answer
+        return io.BytesIO(json.dumps(answer).encode())
+    return urlopen
+
+
+def test_slow_model_falls_back_to_the_next_one(monkeypatch):
+    from video_maker import gemini
+    tried = []
+    reply = {"candidates": [{"content": {"parts": [{"text": "ok"}]}}]}
+    monkeypatch.setattr(gemini, "MODELS", ["slow", "fast"])
+    monkeypatch.setattr(gemini.urllib.request, "urlopen",
+                        _fake_urlopen([TimeoutError("The read operation timed out"), reply], tried))
+    assert gemini.ask_gemini({}, "key") == "ok"
+    assert [u.split("/models/")[1].split(":")[0] for u in tried] == ["slow", "fast"]
+
+
+def test_every_model_timing_out_fails_clearly(monkeypatch):
+    import urllib.error
+    from video_maker import gemini
+    tried = []
+    monkeypatch.setattr(gemini, "MODELS", ["a", "b"])
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", _fake_urlopen(
+        [TimeoutError("The read operation timed out"), urllib.error.URLError("no network")], tried))
+    with pytest.raises(LessonError, match="Gemini did not answer: a: The read operation timed out | b: no network"):
+        gemini.ask_gemini({}, "key")
