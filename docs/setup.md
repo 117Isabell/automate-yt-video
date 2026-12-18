@@ -83,6 +83,7 @@ GEMINI_API_KEY=...
 VIDEO_MAKER_PYTHON=/home/you/automate-yt-video/.venv/bin/python   # the Python with MeloTTS installed
 FFMPEG_DIR=/home/you/automate-yt-video/bin                         # only if ffmpeg isn't installed system-wide
 NOTIFY_EMAIL=you@example.com                                       # where the "video waiting" email goes
+YOUTUBE_CHANNEL_ID=UC...                                           # the lesson channel; uploads stop if YouTube is signed in to another one
 ```
 
 ### YouTube upload and email
@@ -95,7 +96,8 @@ One-time Google setup (free):
 2. **OAuth consent screen**: External, add yourself as a test user.
 3. **Clients → Create client → Web application**, redirect URI `http://localhost:5678/rest/oauth2-credential/callback`.
 4. In n8n (**+ → Credential**), add **YouTube OAuth2 API** and **Gmail OAuth2 API** credentials with that client ID and secret, and pick them on the *Upload to YouTube* and *Email me* nodes. When signing in for YouTube, Google asks you to choose your account or a brand account: pick the channel the lessons go to (a channel that belongs to the Google account itself is listed under your own name). For Gmail, pick your own account.
-5. In Testing mode Google asks you to sign in again every 7 days. Switching the consent screen to *In production* (no review needed for your own use) stops that; you'll see an "unverified app" warning when signing in.
+5. Put the lesson channel's id in `.env` as `YOUTUBE_CHANNEL_ID` (in YouTube Studio switch to that channel, then **Settings → Channel → Advanced settings**, or open https://www.youtube.com/account_advanced; it starts with `UC`). Before every upload both flows ask YouTube which channel the credential is signed in to and stop with an error if it's a different one, so a video can't land on another channel of yours. The video waits in the queue. To fix it, open **Credentials → YouTube OAuth2 API → Reconnect** in n8n and pick the lesson channel on Google's account screen.
+6. In Testing mode Google asks you to sign in again every 7 days, which is when the wrong channel is easy to pick. Switching the consent screen to *In production* (no review needed for your own use) stops that; you'll see an "unverified app" warning when signing in.
 
 Test with the big **Execute workflow** button. The small ▶ on a single node runs only up to that node, so nothing gets uploaded.
 

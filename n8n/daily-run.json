@@ -116,7 +116,7 @@
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
       "position": [
-        1480,
+        1960,
         0
       ]
     },
@@ -130,7 +130,7 @@
       "type": "n8n-nodes-base.readWriteFile",
       "typeVersion": 1,
       "position": [
-        1000,
+        1480,
         0
       ]
     },
@@ -154,7 +154,7 @@
       "type": "n8n-nodes-base.youTube",
       "typeVersion": 1,
       "position": [
-        1240,
+        1720,
         0
       ]
     },
@@ -173,7 +173,7 @@
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
-        1720,
+        2200,
         0
       ],
       "webhookId": "7f6e5d4c-0000-4000-8000-0000000000e1"
@@ -189,6 +189,48 @@
       "position": [
         260,
         300
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/channels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "youTubeOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "mine",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0011-4e5f-8a9b-000000000011",
+      "name": "Which YouTube channel?",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stop before uploading when the YouTube credential is signed in to another channel (e.g. the German one).\nconst want = String($env.YOUTUBE_CHANNEL_ID || '').trim();\nconst channel = ($input.first().json.items || [])[0];\nconst name = channel ? `\"${channel.snippet.title}\" (${channel.id})` : 'no channel';\nif (!want) {\n  throw new Error(`Set YOUTUBE_CHANNEL_ID in .env to the lesson channel's id. The YouTube credential is signed in to ${name}.`);\n}\nif (!channel || channel.id !== want) {\n  throw new Error(`Not uploading: the YouTube credential is signed in to ${name}, not the lesson channel ${want}. ` +\n    'In n8n open Credentials > YouTube OAuth2 API, click Reconnect and pick the lesson channel. The video waits in the queue.');\n}\nreturn [{ json: $('Read result').first().json }];"
+      },
+      "id": "a1b2c3d4-0012-4e5f-8a9b-000000000012",
+      "name": "Right channel?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        0
       ]
     }
   ],
@@ -219,7 +261,7 @@
       "main": [
         [
           {
-            "node": "Read video file",
+            "node": "Which YouTube channel?",
             "type": "main",
             "index": 0
           }
@@ -298,6 +340,28 @@
         [
           {
             "node": "Make next video (if due)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which YouTube channel?": {
+      "main": [
+        [
+          {
+            "node": "Right channel?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Right channel?": {
+      "main": [
+        [
+          {
+            "node": "Read video file",
             "type": "main",
             "index": 0
           }
