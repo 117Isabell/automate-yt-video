@@ -105,13 +105,21 @@ def scheduled_next(queue_dir, done_dir, now=None, any_time=False, **maker_args):
                 return {"status": "not-due", "reason": reason}
             if oldest_item(queue_dir) is None:  # nothing claimed, so something queued later today still goes out
                 return {"status": "empty"}
-            _write_state(done_dir, {"date": now.date().isoformat(), "started": now.isoformat(timespec="seconds")})
+            uploaded_today = _uploaded_today(done_dir, now)
+            if not uploaded_today:  # a Run now on a day that already has its Video must not erase that mark
+                _write_state(done_dir, {"date": now.date().isoformat(), "started": now.isoformat(timespec="seconds")})
         try:
             return make_next(queue_dir, done_dir=done_dir, **maker_args)
         except BaseException:
             with _locked(done_dir):
-                _write_state(done_dir, {})  # let the next hourly check try again
+                if not uploaded_today:
+                    _write_state(done_dir, {})  # let the next hourly check try again
             raise
+
+
+def _uploaded_today(done_dir, now):
+    state = _read_state(done_dir)
+    return state.get("date") == now.date().isoformat() and bool(state.get("uploaded"))
 
 
 class RepeatedLesson(Exception):
