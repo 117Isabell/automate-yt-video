@@ -9,6 +9,9 @@ Each command prints one JSON line for n8n. A failure exits non-zero and leaves t
 n8n asks for a run at 9:00, every hour after that until 23:00, and whenever n8n starts, so a 9:00 missed
 because the laptop was off is caught up later the same day. make-next only goes ahead when a run is due:
 a weekday, 9:00 or later, and no Video uploaded yet today. `--any-time` (the Run now button) skips that check.
+
+A queued lesson whose characters are the same as a lesson already in the Done archive (the same picture
+uploaded twice) is not made again: it goes to the Done archive marked skipped, and the next item is made instead.
 """
 import fcntl
 import json
@@ -24,6 +27,7 @@ OUT = "_out"
 STATE = ".daily-run.json"  # in the Done archive: which day's run started or finished
 MAKING_LOCK = ".making.lock"  # held while a Video is being made
 UPLOADED = "uploaded.txt"  # in _out/ of a Done item: when its Video was uploaded
+SKIPPED = "skipped.txt"  # in _out/ of a Done item that repeated an earlier lesson: which one
 KEEP_VIDEOS = timedelta(days=7)  # then the video.mp4 is deleted to save disk space
 START_HOUR = 9
 STALE_AFTER = timedelta(hours=2)  # a run that started this long ago and never finished is treated as crashed
@@ -103,14 +107,49 @@ def scheduled_next(queue_dir, done_dir, now=None, any_time=False, **maker_args):
                 return {"status": "empty"}
             _write_state(done_dir, {"date": now.date().isoformat(), "started": now.isoformat(timespec="seconds")})
         try:
-            return make_next(queue_dir, **maker_args)
+            return make_next(queue_dir, done_dir=done_dir, **maker_args)
         except BaseException:
             with _locked(done_dir):
                 _write_state(done_dir, {})  # let the next hourly check try again
             raise
 
 
-def make_next(queue_dir, voice=None, ask_gemini=None):
+class RepeatedLesson(Exception):
+    def __init__(self, earlier):
+        super().__init__(f"same characters as {earlier}")
+        self.earlier = earlier
+
+
+def _chars(lesson):
+    return frozenset(h["char"] for h in lesson["hanzi"])
+
+
+def done_lessons(done_dir):
+    """{set of characters: Done item name} for every lesson in the Done archive."""
+    found = {}
+    for name in sorted(os.listdir(done_dir)) if done_dir and os.path.isdir(done_dir) else []:
+        try:
+            with open(os.path.join(done_dir, name, OUT, "lesson.json"), encoding="utf-8") as f:
+                lesson = json.load(f)
+            found.setdefault(frozenset(h["char"] for h in lesson["hanzi"]), name)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return found
+
+
+def make_next(queue_dir, voice=None, ask_gemini=None, done_dir=None):
+    """Make the oldest queued item's Video. Items that repeat a Done lesson are skipped (moved to Done)."""
+    skipped = []
+    while True:
+        result = _make_item(queue_dir, done_dir, voice, ask_gemini)
+        if result["status"] != "repeat":
+            if skipped:
+                result["skipped"] = skipped
+            return result
+        skipped.append(result["item"])
+
+
+def _make_item(queue_dir, done_dir, voice, ask_gemini):
     item = oldest_item(queue_dir)
     if item is None:
         return {"status": "empty"}
@@ -125,8 +164,15 @@ def make_next(queue_dir, voice=None, ask_gemini=None):
         for name in os.listdir(item):
             if not name.startswith("_") and os.path.isfile(os.path.join(item, name)):
                 os.link(os.path.join(item, name), os.path.join(source, name))
+        done = done_lessons(done_dir)
+
+        def not_done_before(lesson):
+            if _chars(lesson) in done:
+                raise RepeatedLesson(done[_chars(lesson)])
         try:
-            make_video(source, partial, voice=voice, ask_gemini=ask_gemini)
+            make_video(source, partial, voice=voice, ask_gemini=ask_gemini, check=not_done_before)
+        except RepeatedLesson as repeat:
+            return _skip(item, partial, done_dir, repeat.earlier)
         finally:
             shutil.rmtree(source, ignore_errors=True)
         os.replace(partial, out)
@@ -135,6 +181,20 @@ def make_next(queue_dir, voice=None, ask_gemini=None):
     with open(os.path.join(out, "description.txt"), encoding="utf-8") as f:
         description = f.read()
     return {"status": "made", "item": item, "video": video, "title": title[:100], "description": description[:5000]}
+
+
+def _skip(item, partial, done_dir, earlier):
+    """Move a repeated lesson to the Done archive, with its lesson file and a note naming the earlier one."""
+    out = os.path.join(item, OUT)
+    shutil.rmtree(out, ignore_errors=True)
+    os.replace(partial, out)
+    with open(os.path.join(out, SKIPPED), "w", encoding="utf-8") as f:
+        f.write(f"same characters as {earlier}, so no video was made\n")
+    target = os.path.join(done_dir, os.path.basename(item.rstrip("/")))
+    if os.path.exists(target):
+        raise FileExistsError(f"{target} already exists")
+    shutil.move(item, target)
+    return {"status": "repeat", "item": os.path.basename(target), "same_as": earlier}
 
 
 def archive(item, done_dir, now=None):

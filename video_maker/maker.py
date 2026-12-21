@@ -32,14 +32,17 @@ def _wav_seconds(path):
         return w.getnframes() / w.getframerate()
 
 
-def make_video(source, out_dir, voice=None, ask_gemini=None):
+def make_video(source, out_dir, voice=None, ask_gemini=None, check=None):
     """Make the lesson video from a lesson file, or from a Source material folder (Gemini writes the
     lesson file first and it is saved as out_dir/lesson.json). `voice` defaults to MeloTTS and
-    `ask_gemini` to the real Gemini call; tests pass stand-ins."""
+    `ask_gemini` to the real Gemini call; tests pass stand-ins. `check(lesson)` runs before anything
+    is rendered and may raise to stop (the Daily run uses it to skip a lesson that is already done)."""
     if os.path.isdir(source):
         from .gemini import ask_gemini as real_ask, write_lesson
         source = write_lesson(source, os.path.join(out_dir, "lesson.json"), ask=ask_gemini or real_ask)
     lesson = load_lesson(source)  # a bad lesson stops here, before anything is rendered
+    if check:
+        check(lesson)
     if voice is None:
         from .voice import MeloVoice
         voice = MeloVoice()
