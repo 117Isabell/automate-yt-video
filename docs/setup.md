@@ -72,7 +72,7 @@ python -m video_maker.daily archive ITEM # move the item and its video to done/
 If the laptop is off or asleep at 9:00, the day's video is still made later that day. The flow asks at 9:00, then every hour until 23:00, whenever n8n starts, and when the flow is published. `make-next` only goes ahead when a run is due: a weekday, 9:00 or later, and no video uploaded yet today. So you never get two videos in one day. Which day's run started or finished is kept in `done/.daily-run.json`. **Run now (test)** ignores the check (`make-next --any-time`). Only one run makes a video at a time: a run that starts while another is still making one stops with status `busy`. When making fails, n8n's error shows the last 30 lines of the log (the full log is `done/last-run.log`).
 
 - Empty queue: nothing happens. If you queue something later the same day, the next hourly check picks it up.
-- Any failure (Gemini down, a bad lesson): the item stays first in `queue/` and is tried again at the next hourly check. A run that started but never uploaded (for example the upload failed) is tried again after two hours. The error shows in n8n's **Executions** list.
+- Any failure (Gemini down, a bad lesson): the item stays first in `queue/` and is tried again at the next hourly check. A run that started but never uploaded (for example the upload failed) is tried again after two hours. The error shows in n8n's **Executions** list, and the failure alert emails you (see *Failure alert email* below).
 - A video that was made but not uploaded is reused next time, so Gemini isn't asked again.
 - A week after upload, a lesson's `video.mp4` is deleted from `done/` to save disk space (YouTube has it). The screenshots, lesson file, title and description stay.
 
@@ -98,6 +98,20 @@ One-time Google setup (free):
 5. In Testing mode Google asks you to sign in again every 7 days. Switching the consent screen to *In production* (no review needed for your own use) stops that; you'll see an "unverified app" warning when signing in.
 
 Test with the big **Execute workflow** button. The small ▶ on a single node runs only up to that node, so nothing gets uploaded.
+
+### Failure alert email
+
+If a run fails (Gemini down, an expired Google sign-in), the flow stops before *Email me*, so that email never comes. `n8n/daily-run-failed.json` fixes that. It is an **Error Workflow**: a separate flow that n8n starts by itself whenever a flow that names it fails. Its **Error Trigger** node receives which flow failed, the last node that ran, the error message and a link to the failed execution, and a Gmail node emails them to `NOTIFY_EMAIL` with the subject *Daily run failed: ...*.
+
+Setup (once):
+
+1. **Workflows → Import from file →** `n8n/daily-run-failed.json`, pick your Gmail credential on *Email me the error*, and save. It doesn't need publishing: n8n calls it directly.
+2. Open the Daily run, then **⋯ → Settings → Error workflow**, choose *Daily run failed (alert email)*, and save. (This is set in n8n and not in the JSON file, because importing gives each flow a new ID.) You can pick the same alert in the batch run's settings too.
+
+To see it: n8n only calls an Error Workflow for runs that start by themselves (the schedule, n8n starting, publishing), not for runs you start with **Execute workflow**. So:
+
+- **Just the email:** in the alert flow, click **Execute workflow**. The Error Trigger fills in example data and you get a test email.
+- **The real thing:** set `GEMINI_API_KEY=wrong` in `.env`, restart n8n, queue a lesson, and **Publish** the Daily run (publishing starts a check, like the 9:00 one). Do this on a weekday after 9:00, before that day's video is uploaded, or the check finds nothing due and nothing fails. Within a minute or two you get *Daily run failed: ...*. Put the right key back and restart n8n. The lesson stays in the queue and is made at the next check.
 
 A 5-minute lesson can take several minutes to make. A missed 9:00 is caught up within the hour once the laptop is on and n8n is running, so you don't need to click anything.
 

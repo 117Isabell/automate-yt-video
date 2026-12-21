@@ -72,7 +72,7 @@ The full setup (Gemini key, n8n flows, Google OAuth, the website token, auto-sta
 | Path | What's there |
 | --- | --- |
 | `video_maker/` | The Python package: Gemini lesson writer, deck, frames, voice, video, daily and batch commands, website publisher |
-| `n8n/` | The three n8n flows (upload form, daily run, batch run), the start script and a systemd service |
+| `n8n/` | The n8n flows (upload form, daily run, batch run, failure alert), the start script and a systemd service |
 | `tests/` | pytest suite |
 | `lessons/` | A sample hand-written lesson file |
 | `docs/adr/` | Architecture decision records |
