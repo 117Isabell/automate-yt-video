@@ -108,6 +108,8 @@ Setup (once):
 1. **Workflows → Import from file →** `n8n/daily-run-failed.json`, pick your Gmail credential on *Email me the error*, and save. It doesn't need publishing: n8n calls it directly.
 2. Open the Daily run, then **⋯ → Settings → Error workflow**, choose *Daily run failed (alert email)*, and save. (This is set in n8n and not in the JSON file, because importing gives each flow a new ID.) You can pick the same alert in the batch run's settings too.
 
+The Daily run's other settings come with the file: Budapest time zone, a 20-minute timeout (a normal run takes about 5, and a timeout counts as a failure, so the alert fires), failed and successful runs saved in **Executions** without step-by-step progress, and 30 minutes saved per run for n8n's time-saved figures. An already imported Daily run keeps its old settings until you set them in **⋯ → Settings** or import the file again.
+
 To see it: n8n only calls an Error Workflow for runs that start by themselves (the schedule, n8n starting, publishing), not for runs you start with **Execute workflow**. So:
 
 - **Just the email:** in the alert flow, click **Execute workflow**. The Error Trigger fills in example data and you get a test email.
