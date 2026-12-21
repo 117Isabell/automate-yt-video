@@ -156,3 +156,47 @@ def test_videos_are_deleted_a_week_after_upload_but_the_lesson_stays(tmp_path):
     assert (new / "video.mp4").exists() and (done / "2026-12-09_c" / "_out" / "video.mp4").exists()
     assert (done / "2026-12-09_c" / "_out" / "uploaded.txt").read_text().startswith("2026-12-09T10:00")
     assert os.path.exists(done / "2026-12-09_c" / "hanzi.txt")
+
+
+
+def _other_lesson():
+    """The family lesson without its last character, so a different set of characters."""
+    lesson = json.loads(REPLY)
+    lesson["hanzi"].pop()
+    return json.dumps(lesson, ensure_ascii=False)
+
+
+def _done_with(tmp_path, name, reply):
+    """A Done archive holding one lesson Gemini wrote from `reply`."""
+    earlier = _queue(tmp_path / "earlier", name)
+    made = make_next(earlier, voice=ToneVoice(), ask_gemini=lambda req, key: reply)
+    archive(made["item"], tmp_path / "done")
+    return tmp_path / "done"
+
+
+def test_a_lesson_already_done_is_skipped_and_the_next_one_is_made(tmp_path):
+    # The same textbook picture uploaded twice made the same video on two days (Dec 18 and Dec 21).
+    done = _done_with(tmp_path, "2026-12-11_x", REPLY)
+    q = _queue(tmp_path, "2026-12-18_a", "2026-12-19_b")
+    replies = iter([REPLY, _other_lesson()])
+    result = make_next(q, voice=ToneVoice(), ask_gemini=lambda req, key: next(replies), done_dir=done)
+    assert result["status"] == "made" and result["item"].endswith("2026-12-19_b")
+    assert result["skipped"] == ["2026-12-18_a"]
+    skipped = done / "2026-12-18_a" / "_out"
+    assert (skipped / "lesson.json").exists() and not (skipped / "video.mp4").exists()
+    assert "2026-12-11_x" in (skipped / "skipped.txt").read_text()
+    assert sorted(p.name for p in q.iterdir()) == ["2026-12-19_b"]
+
+
+def test_a_queue_of_only_repeats_ends_empty(tmp_path):
+    done = _done_with(tmp_path, "2026-12-11_x", REPLY)
+    q = _queue(tmp_path, "2026-12-18_a")
+    result = make_next(q, voice=ToneVoice(), ask_gemini=lambda req, key: REPLY, done_dir=done)
+    assert result == {"status": "empty", "skipped": ["2026-12-18_a"]}
+
+
+def test_a_different_lesson_is_made_as_usual(tmp_path):
+    done = _done_with(tmp_path, "2026-12-11_x", _other_lesson())
+    q = _queue(tmp_path, "2026-12-18_a")
+    result = make_next(q, voice=ToneVoice(), ask_gemini=lambda req, key: REPLY, done_dir=done)
+    assert result["status"] == "made" and "skipped" not in result
