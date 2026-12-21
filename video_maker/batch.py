@@ -20,19 +20,17 @@ import json
 import os
 import shutil
 import sys
-import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 from .daily import MAKING_LOCK, OUT, UPLOADED, prune_videos
 from .deck import build_deck, make_deck_video
+from .gemini import patient as _patient
 from .icons import CREDIT
 from .lesson import LessonError, load_lesson
 
 CLAIM = "_claimed.txt"  # in an item: when a batch run started on it, so a second run skips it
 STALE_CLAIM = timedelta(hours=3)  # a claim this old belongs to a run that crashed or whose upload failed
-GEMINI_TRIES = 5  # Gemini's free tier is sometimes busy (503) for a few minutes; the batch waits it out
-GEMINI_WAIT = 90  # seconds between tries
 GEMINI_TIMEOUT = 480  # seconds to wait for one answer; a long word list can take Gemini over 3 minutes
 WORD_LIST_RULES = """
 Extra rules for this material:
@@ -88,23 +86,6 @@ def _paths(item):
     out = os.path.join(item, OUT)
     name = os.path.basename(item.rstrip("/"))
     return out, os.path.join(out, "lesson.json"), os.path.join(out, f"{name}.pptx"), os.path.join(out, "video.mp4")
-
-
-def _patient(ask, tries=GEMINI_TRIES, wait=GEMINI_WAIT, sleep=time.sleep):
-    """ask_gemini, but when Gemini is busy, rate-limited or too slow to answer, wait and ask again a few times."""
-    def ask_again(request, api_key):
-        for attempt in range(1, tries + 1):
-            try:
-                return ask(request, api_key)
-            except (LessonError, OSError) as e:  # OSError: a timeout or lost connection while Gemini is slow
-                busy = isinstance(e, OSError) or (
-                    "Gemini did not answer" in str(e) and any(f": {c} " in str(e) for c in (429, 503)))
-                if not busy or attempt == tries:
-                    raise
-                print(f"Gemini is busy or slow ({e!r:.200}; try {attempt} of {tries}); waiting {wait} s",
-                      file=sys.stderr)
-                sleep(wait)
-    return ask_again
 
 
 def _write_lesson(item, lesson_path, ask_gemini):

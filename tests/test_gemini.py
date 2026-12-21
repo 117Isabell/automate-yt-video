@@ -106,3 +106,22 @@ def test_every_model_timing_out_fails_clearly(monkeypatch):
         [TimeoutError("The read operation timed out"), urllib.error.URLError("no network")], tried))
     with pytest.raises(LessonError, match="Gemini did not answer: a: The read operation timed out | b: no network"):
         gemini.ask_gemini({}, "key")
+
+
+def test_daily_video_waits_out_a_busy_gemini(tmp_path, monkeypatch):
+    import io
+    import urllib.error
+    from video_maker import gemini
+    tried, waits = [], []
+
+    def busy():
+        return urllib.error.HTTPError("u", 503, "busy", {}, io.BytesIO(b'{"status": "UNAVAILABLE"}'))
+    reply = {"candidates": [{"content": {"parts": [{"text": REPLY}]}}]}
+    monkeypatch.setenv("GEMINI_API_KEY", "key")
+    monkeypatch.setattr(gemini, "MODELS", ["a", "b"])
+    monkeypatch.setattr(gemini.urllib.request, "urlopen", _fake_urlopen([busy(), busy(), reply], tried))
+    patient = gemini.patient
+    monkeypatch.setattr(gemini, "patient", lambda ask: patient(ask, wait=7, sleep=waits.append))
+    made = make_video(SOURCE, tmp_path, voice=ToneVoice())
+    assert waits == [7] and len(tried) == 3    # both models busy, one wait, then the first model answered
+    assert (tmp_path / "video.mp4").exists() and made.seconds > 0

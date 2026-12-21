@@ -37,8 +37,8 @@ def make_video(source, out_dir, voice=None, ask_gemini=None):
     lesson file first and it is saved as out_dir/lesson.json). `voice` defaults to MeloTTS and
     `ask_gemini` to the real Gemini call; tests pass stand-ins."""
     if os.path.isdir(source):
-        from .gemini import ask_gemini as real_ask, write_lesson
-        source = write_lesson(source, os.path.join(out_dir, "lesson.json"), ask=ask_gemini or real_ask)
+        from .gemini import ask_gemini as real_ask, patient, write_lesson
+        source = write_lesson(source, os.path.join(out_dir, "lesson.json"), ask=ask_gemini or patient(real_ask))
     lesson = load_lesson(source)  # a bad lesson stops here, before anything is rendered
     if voice is None:
         from .voice import MeloVoice
