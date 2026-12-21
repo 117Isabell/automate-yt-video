@@ -38,8 +38,8 @@ def make_video(source, out_dir, voice=None, ask_gemini=None, check=None):
     `ask_gemini` to the real Gemini call; tests pass stand-ins. `check(lesson)` runs before anything
     is rendered and may raise to stop (the Daily run uses it to skip a lesson that is already done)."""
     if os.path.isdir(source):
-        from .gemini import ask_gemini as real_ask, write_lesson
-        source = write_lesson(source, os.path.join(out_dir, "lesson.json"), ask=ask_gemini or real_ask)
+        from .gemini import ask_gemini as real_ask, patient, write_lesson
+        source = write_lesson(source, os.path.join(out_dir, "lesson.json"), ask=ask_gemini or patient(real_ask))
     lesson = load_lesson(source)  # a bad lesson stops here, before anything is rendered
     if check:
         check(lesson)

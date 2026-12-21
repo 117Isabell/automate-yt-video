@@ -3,6 +3,8 @@ import base64
 import json
 import mimetypes
 import os
+import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -11,6 +13,9 @@ from .lesson import LessonError
 # Tried in order; Google retires and renames models, so set GEMINI_MODEL to pin one.
 MODELS = [m for m in [os.environ.get("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-flash-latest"] if m]
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+NO_KEY = "Set GEMINI_API_KEY (free key from https://aistudio.google.com/apikey)"
+TRIES = 5  # Gemini's free tier is sometimes busy (503) or rate-limited (429) for a few minutes; runs wait it out
+WAIT = 90  # seconds between tries
 KINDS = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
          ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/plain"}
 
@@ -78,6 +83,8 @@ def _parts(source_dir):
 
 def ask_gemini(request, api_key, timeout=180):
     """Send one generateContent request; return the reply text. Kept separate so tests can replace it."""
+    if not api_key:
+        raise LessonError(NO_KEY)
     errors, reply = [], None
     for model in MODELS:
         req = urllib.request.Request(URL.format(model=model), data=json.dumps(request).encode(),
@@ -100,11 +107,28 @@ def ask_gemini(request, api_key, timeout=180):
         raise LessonError(f"Gemini sent no lesson back: {json.dumps(reply)[:300]}") from e
 
 
+def patient(ask, tries=TRIES, wait=WAIT, sleep=time.sleep):
+    """ask_gemini, but when Gemini is busy, rate-limited or too slow to answer, wait and ask again a few times."""
+    def ask_again(request, api_key):
+        for attempt in range(1, tries + 1):
+            try:
+                return ask(request, api_key)
+            except (LessonError, OSError) as e:  # OSError: a timeout or lost connection while Gemini is slow
+                busy = isinstance(e, OSError) or (
+                    "Gemini did not answer" in str(e) and any(f": {c} " in str(e) for c in (429, 503)))
+                if not busy or attempt == tries:
+                    raise
+                print(f"Gemini is busy or slow ({e!r:.200}; try {attempt} of {tries}); waiting {wait} s",
+                      file=sys.stderr)
+                sleep(wait)
+    return ask_again
+
+
 def write_lesson(source_dir, lesson_path, ask=ask_gemini, extra_rules=""):
     """Ask Gemini for a lesson file from the Source material folder and save it. Returns the saved path."""
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key and ask is ask_gemini:
-        raise LessonError("Set GEMINI_API_KEY (free key from https://aistudio.google.com/apikey)")
+        raise LessonError(NO_KEY)
     request = {
         "contents": [{"role": "user", "parts": [{"text": PROMPT + extra_rules}] + _parts(source_dir)}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA, "temperature": 0.4},
