@@ -124,6 +124,32 @@ def test_run_now_ignores_the_schedule(tmp_path, monkeypatch):
     assert scheduled_next(q, tmp_path / "done", now=SAT_1100, any_time=True)["status"] == "made"
 
 
+def test_a_failed_run_now_after_the_days_upload_does_not_allow_a_second_video(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q, done = _queue(tmp_path, "2026-12-04_120000_a", "2026-12-05_120000_b"), tmp_path / "done"
+    scheduled_next(q, done, now=TUE_1100)
+    archive(str(q / "2026-12-04_120000_a"), done, now=datetime(2026, 12, 8, 11, 10))
+
+    def broken(queue_dir, **kw):
+        raise LessonError("Gemini is down")
+    monkeypatch.setattr("video_maker.daily.make_next", broken)
+    with pytest.raises(LessonError):
+        scheduled_next(q, done, now=datetime(2026, 12, 8, 11, 48), any_time=True)
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 12, 0))["reason"] == "today's video is already uploaded"
+
+
+def test_a_run_now_that_is_not_uploaded_does_not_allow_a_second_video(tmp_path, monkeypatch):
+    calls = []
+    _fake_maker(monkeypatch, calls)
+    q, done = _queue(tmp_path, "2026-12-04_120000_a", "2026-12-05_120000_b"), tmp_path / "done"
+    scheduled_next(q, done, now=TUE_1100)
+    archive(str(q / "2026-12-04_120000_a"), done, now=datetime(2026, 12, 8, 11, 10))
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 11, 48), any_time=True)["status"] == "made"
+    # e.g. the upload of the test video failed, so nothing was archived
+    assert scheduled_next(q, done, now=datetime(2026, 12, 8, 14, 0))["reason"] == "today's video is already uploaded"
+
+
 def test_a_second_run_while_one_is_making_a_video_is_turned_away(tmp_path, monkeypatch):
     # Two Run now clicks a few minutes apart used to clear each other's half-made files.
     q, done = _queue(tmp_path, "2026-12-08_172434"), tmp_path / "done"
