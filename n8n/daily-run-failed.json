@@ -1,0 +1,55 @@
+{
+  "name": "Daily run failed (alert email)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "e7a10000-0001-4e5f-8a9b-0000000000e1",
+      "name": "When a flow fails",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $env.NOTIFY_EMAIL }}",
+        "subject": "=Daily run failed: {{ ($json.execution.error.message || 'unknown error').slice(0, 80) }}",
+        "emailType": "text",
+        "message": "=The flow \"{{ $json.workflow.name }}\" failed, so no video was uploaded this time.\n\nFailed at node: {{ $json.execution.lastNodeExecuted || '(the trigger)' }}\nError: {{ $json.execution.error.message || 'unknown error' }}\n\nOpen the failed run: {{ $json.execution.url || 'n8n → Executions' }}\n\nThe lesson stays first in queue/ and the next hourly check tries again. The full log is done/last-run.log.\n\n(automate-yt-video, error workflow)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e7a10000-0002-4e5f-8a9b-0000000000e2",
+      "name": "Email me the error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        260,
+        0
+      ],
+      "webhookId": "7f6e5d4c-0000-4000-8000-0000000000f1"
+    }
+  ],
+  "connections": {
+    "When a flow fails": {
+      "main": [
+        [
+          {
+            "node": "Email me the error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Budapest"
+  },
+  "id": "DailyRunFailedAlert01"
+}

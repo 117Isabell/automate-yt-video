@@ -308,7 +308,12 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Europe/Budapest"
+    "timezone": "Europe/Budapest",
+    "executionTimeout": 1200,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "saveExecutionProgress": false,
+    "timeSavedPerExecution": 30
   },
   "id": "DailyRunWeekdays01"
 }
