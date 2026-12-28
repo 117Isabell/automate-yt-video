@@ -200,3 +200,10 @@ systemctl --user status n8n           # is it running?
 journalctl --user -u n8n -n 50        # its log
 systemctl --user disable --now n8n    # turn auto-start off
 ```
+
+If the laptop runs out of memory while making a video, Linux stops the video maker; `OOMPolicy=continue` in the service keeps n8n running, so only that run fails. Making a video needs about 2.5 GB of free memory, so close big apps (Chrome, Cursor) before a batch run, or add swap space once:
+
+```bash
+sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # keep it after a restart
+```
