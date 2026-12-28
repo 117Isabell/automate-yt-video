@@ -7,6 +7,8 @@ WorkingDirectory=%h/automate-yt-video
 ExecStart=/bin/bash %h/automate-yt-video/n8n/start.sh
 Restart=on-failure
 RestartSec=10
+# When the laptop runs out of memory, Linux may stop the video maker; keep n8n itself running.
+OOMPolicy=continue
 
 [Install]
 WantedBy=default.target
