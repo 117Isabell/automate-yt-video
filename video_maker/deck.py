@@ -263,7 +263,7 @@ def _hanzi_slide(prs, s, d, header):
     word = len(d["char"]) > 1
     picture = d.get("picture_path")
     if picture:  # a real picture gets the lower half of the card
-        _picture(s, picture, 1.7, 3.5, 2.0)
+        _picture(s, picture, 1.775, 3.5, 1.85)
     elif word:  # a whole word needs the card's width, so the icon goes underneath
         _icon(s, d.get("icon"), 2.2, 4.35, 1.0)
     else:

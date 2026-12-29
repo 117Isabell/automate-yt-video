@@ -36,6 +36,7 @@ The video follows the lesson outline: intro, each hanzi read twice with a short 
 
 To check the Cloudflare settings, run `set -a; . ./.env; set +a; python -m video_maker.pictures "a girl reading a book"` in the repo folder. It draws one picture and prints where it is.
 To change a picture, edit the word's `drawing` (a name from `video_maker/drawings/index.json`), `picture` (the scene in English) or `icon` in `lesson.json` and make the video again.
+If an AI picture came out wrong, reword its `picture` to get a new one.
 AI pictures and icons are kept in `~/.cache/automate-yt-video/`, so the same one is only fetched once.
 
 ### Setup (Linux, CPU only)
