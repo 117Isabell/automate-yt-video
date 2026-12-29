@@ -19,12 +19,12 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Inches, Pt
 from PIL import ImageFont
-from pypinyin import Style, lazy_pinyin, pinyin as char_pinyin
 
 from .frames import ACCENT, BG, INK, W, H, _caption, _font_file
 from .icons import icon_path
 from .maker import FADE, PAUSE, _sh, _wav_seconds
 from .outline import Slide, _split_pinyin, _twice, spoken
+from .readings import lazy_pinyin, pinyin as char_pinyin
 
 FONT = os.environ.get("DECK_FONT", "Noto Sans CJK SC")
 BRAND = os.environ.get("DECK_BRAND", "Learn Chinese with Isabell")  # small, bottom right of every slide
@@ -46,7 +46,7 @@ class DeckSlide:
 def pinyin_line(text):
     """Tone-marked pinyin for a Chinese line, one syllable per hanzi, punctuation kept."""
     out = ""
-    for part in lazy_pinyin(text, style=Style.TONE):
+    for part in lazy_pinyin(text):
         part = "".join(_PUNCT.get(c, c) for c in part)
         if out and part[:1].isalnum() and not out.endswith(" "):
             out += " "
@@ -160,7 +160,7 @@ def _width(text, pt):
 def _syllables(text):
     """One pinyin syllable per character ('' for punctuation and other non-hanzi)."""
     out = []
-    for ch, py in zip(text, char_pinyin(text, style=Style.TONE, errors=lambda x: list(x))):
+    for ch, py in zip(text, char_pinyin(text, errors=lambda x: list(x))):
         out.append("" if py[0] == ch else py[0])
     return out
 

@@ -202,6 +202,7 @@ Setup, once (free):
    ```
 
 Without the token the run still works; the email says the page was not published and where the deck is on your laptop.
+If the site changes while a page is being added, the flow tries again on top of the new version, up to 5 times.
 A page that failed (or a lesson from before this existed) can be published by hand from its `batch-done/` folder:
 `python -m video_maker.batch publish batch-done/<item> <YouTube video id>`. Publishing again updates the same page.
 To take a lesson down, delete its `content/lessons/<course>/<lesson>.json` and `public/lesson-files/<course>/<lesson>/` in the site repo.

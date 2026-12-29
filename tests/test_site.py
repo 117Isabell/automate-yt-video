@@ -13,8 +13,10 @@ from test_batch import NOW, _gemini, _queue, needs_libreoffice
 class FakeGitHub:
     """Remembers what a publish would commit; `pages` are lesson files already in the site repo."""
 
-    def __init__(self, pages=None, fail_on=None):
+    def __init__(self, pages=None, fail_on=None, moves=0):
         self.pages, self.fail_on, self.commits, self.blobs = dict(pages or {}), fail_on, [], []
+        self.moves = moves  # how many times something else is merged just before our commit lands
+        self.head = 0
 
     def call(self, method, path, body=None):
         if self.fail_on and self.fail_on in path:
@@ -23,18 +25,24 @@ class FakeGitHub:
             page = self.pages.get(path.split("contents/")[1].split("?")[0])
             return None if page is None else {"content": base64.b64encode(json.dumps(page).encode()).decode()}
         if path == "git/ref/heads/main":
-            return {"object": {"sha": "head"}}
-        if path == "git/commits/head":
-            return {"tree": {"sha": "tree0"}}
+            return {"object": {"sha": f"head{self.head}"}}
+        if path == f"git/commits/head{self.head}":
+            return {"tree": {"sha": f"tree{self.head}"}}
         if path == "git/blobs":
             self.blobs.append(body)
             return {"sha": f"blob{len(self.blobs)}"}
         if path == "git/trees":
             self.tree = body
-            return {"sha": "tree1"}
+            return {"sha": "new-tree"}
         if path == "git/commits":
+            self.parents = body["parents"]
             return {"sha": "c1"}
         if path == "git/refs/heads/main":
+            if self.moves:
+                self.moves -= 1
+                self.head += 1
+            if self.parents != [f"head{self.head}"]:
+                raise RuntimeError(f"GitHub PATCH {path}: 422 Update is not a fast forward")
             self.commits.append(self.tree)
             return {}
         raise AssertionError(path)
@@ -107,6 +115,17 @@ def test_publishing_problems_are_reported_not_raised(tmp_path, monkeypatch):
     failed = publish(done, "abc", gh=_gh(fail_on="git/refs"), branch="main", site_url="https://s", slides=_slides)
     assert failed["status"] == "failed" and "403" in failed["error"]
     assert not os.path.exists(os.path.join(done, "_out", "page.json"))
+
+
+def test_a_page_is_added_on_top_when_the_site_changes_meanwhile(tmp_path, monkeypatch):
+    monkeypatch.setattr("video_maker.site.time.sleep", lambda s: None)
+    done = _done_item(tmp_path, "2026-12-15_111300_family")
+    gh = _gh(moves=2)
+    assert publish(done, "abc", gh=gh, branch="main", site_url="https://s", slides=_slides)["status"] == "published"
+    assert len(gh.commits) == 1 and gh.commits[0]["base_tree"] == "tree2"  # the newest site, nothing undone
+    assert len(gh.blobs) == 4  # the files themselves are only sent once
+    busy = publish(done, "abc", gh=_gh(moves=99), branch="main", site_url="https://s", slides=_slides)
+    assert busy["status"] == "failed" and "fast forward" in busy["error"]
 
 
 @needs_libreoffice

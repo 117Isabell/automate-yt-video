@@ -31,9 +31,9 @@ def _twice(text):
 
 def _split_pinyin(vocab):
     """Per-character pinyin for a vocab word, using the lesson file's pinyin when it splits cleanly."""
-    from pypinyin import lazy_pinyin, Style
+    from .readings import lazy_pinyin
     word = vocab["word"]
-    guess = lazy_pinyin(word, style=Style.TONE)
+    guess = lazy_pinyin(word)
     given = vocab["pinyin"].replace("'", " ").split()
     if len(given) == len(word):
         return given
