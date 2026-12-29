@@ -1,9 +1,9 @@
 """Draw one full 1920x1080 frame per slide: the card plus its caption (hanzi, pinyin above, Korean below)."""
 import os
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-from pypinyin import pinyin as to_pinyin, lazy_pinyin, Style
 
 from .icons import icon_path
+from .readings import lazy_pinyin, pinyin as to_pinyin
 
 W, H = 1920, 1080
 BG = (245, 235, 221)
@@ -57,7 +57,7 @@ def pinyin_line(text):
     """Tone-marked pinyin for a line of Chinese, e.g. "我爱我的家人。" -> "wǒ ài wǒ de jiā rén."
     Anything that is not hanzi (punctuation, numbers, Korean) is kept as it is."""
     out = ""
-    for part in lazy_pinyin(text, style=Style.TONE, errors=lambda x: [x]):
+    for part in lazy_pinyin(text, errors=lambda x: [x]):
         part = part.strip().translate(_PUNCT)
         if not part:
             continue

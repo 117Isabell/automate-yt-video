@@ -23,6 +23,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import urllib.error
 import urllib.request
 
@@ -37,6 +38,7 @@ PAGE_FILE = "page.json"  # in _out/: where the lesson was published, so publishi
 DEFAULT_COURSE = "general"
 DEFAULT_REPO = "117Isabell/language_site"
 DEFAULT_SITE = "https://languagelearningwithisabell.vercel.app"
+TRIES = 5  # when the site repo changes while a page is being added
 SLIDE_WIDTH = 1600  # pictures on the page; 1600x900 JPEG keeps a lesson around 1-2 MB in the site repo
 
 
@@ -97,16 +99,22 @@ def _existing_id(gh, branch, json_path):
 
 def commit_files(gh, branch, files, message):
     """One commit on `branch` adding or replacing `files` ({repo path: bytes}). Returns the commit sha."""
-    head = gh.call("GET", f"git/ref/heads/{branch}")["object"]["sha"]
-    base_tree = gh.call("GET", f"git/commits/{head}")["tree"]["sha"]
     tree = []
     for path, data in sorted(files.items()):
         blob = gh.call("POST", "git/blobs", {"content": base64.b64encode(data).decode(), "encoding": "base64"})
         tree.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
-    new_tree = gh.call("POST", "git/trees", {"base_tree": base_tree, "tree": tree})["sha"]
-    commit = gh.call("POST", "git/commits", {"message": message, "tree": new_tree, "parents": [head]})["sha"]
-    gh.call("PATCH", f"git/refs/heads/{branch}", {"sha": commit})  # not forced: fails if main moved meanwhile
-    return commit
+    for attempt in range(1, TRIES + 1):
+        head = gh.call("GET", f"git/ref/heads/{branch}")["object"]["sha"]
+        base_tree = gh.call("GET", f"git/commits/{head}")["tree"]["sha"]
+        new_tree = gh.call("POST", "git/trees", {"base_tree": base_tree, "tree": tree})["sha"]
+        commit = gh.call("POST", "git/commits", {"message": message, "tree": new_tree, "parents": [head]})["sha"]
+        try:
+            gh.call("PATCH", f"git/refs/heads/{branch}", {"sha": commit})  # not forced, so it can't undo other work
+            return commit
+        except RuntimeError as e:
+            if "not a fast forward" not in str(e) or attempt == TRIES:
+                raise
+            time.sleep(attempt)  # something else was merged meanwhile: add our files on top of that
 
 
 def _slides(deck, work):
