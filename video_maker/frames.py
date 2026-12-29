@@ -1,6 +1,6 @@
 """Draw one full 1920x1080 frame per slide: the card plus its caption (hanzi, pinyin above, Korean below)."""
 import os
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from pypinyin import pinyin as to_pinyin, lazy_pinyin, Style
 
 from .icons import icon_path
@@ -73,12 +73,15 @@ def _with_pinyin(d, text, y, size, py_size, gap=16):
     return _center(d, pinyin_line(text), _font(py_size), y - 24 + gap, ACCENT, min_size=32)
 
 
-def _paste_icon(img, emoji, box_size, xy):
-    p = icon_path(emoji)
+def _paste_picture(img, data, center, size, icon_size):
+    """The card's picture (or its smaller backup icon) fitted into a square around `center`."""
+    p = data.get("picture_path")
+    if not p:
+        p, size = icon_path(data.get("icon")), icon_size
     if not p:
         return
-    icon = Image.open(p).convert("RGBA").resize((box_size, box_size))
-    img.alpha_composite(icon, xy)
+    pic = ImageOps.contain(Image.open(p).convert("RGBA"), (size, size), Image.LANCZOS)
+    img.alpha_composite(pic, (center[0] - pic.width // 2, center[1] - pic.height // 2))
 
 
 def _card(slide):
@@ -90,7 +93,7 @@ def _card(slide):
         zh = data["title"].split("|")[0].strip()  # the title's Chinese half; the rest is Korean
         _center(d, pinyin_line(zh), _font(44), y - 8, ACCENT, min_size=32)
     elif k in ("hanzi", "explain"):  # the explanation keeps the hanzi card on screen
-        _paste_icon(img, data.get("icon"), 260, (300, 250))
+        _paste_picture(img, data, (430, 380), 460, 260)
         d.text((700, 150), data["char"], font=_font(380), fill=INK)
         d.text((1180, 250), data["pinyin"], font=_font(90), fill=ACCENT)
         d.text((1180, 380), data["ko"], font=_font(80), fill=INK)
@@ -98,12 +101,12 @@ def _card(slide):
             d.text((1180, 500), f"繁 {data['traditional']}", font=_font(60), fill=ACCENT)
     elif k == "vocab":
         v = data["vocab"]
-        _paste_icon(img, data.get("icon"), 220, (250, 260))
+        _paste_picture(img, data, (340, 370), 380, 220)
         d.text((560, 220), v["word"], font=_font(220), fill=INK)
         d.text((560, 470), f"{v['pinyin']}   ·   {v['ko']}", font=_font(70), fill=ACCENT)
     elif k == "example":
         v = data["vocab"]
-        _paste_icon(img, data.get("icon"), 160, (W // 2 - 80, 120))
+        _paste_picture(img, data, (W // 2, 165), 270, 160)
         y = _with_pinyin(d, v["example"]["zh"], 310, 96, 50)
         _center(d, f"{v['word']}  {v['pinyin']}", _font(54), y + 30, INK, min_size=32)
     elif k == "review":

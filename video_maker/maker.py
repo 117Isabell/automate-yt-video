@@ -7,9 +7,9 @@ import wave
 from dataclasses import dataclass
 
 from .frames import draw_frame
-from .icons import CREDIT
 from .lesson import load_lesson
 from .outline import build_outline
+from .pictures import add_pictures
 
 PAUSE = 0.5   # seconds of quiet after each line
 FADE = 0.3    # fade in/out per slide (style A from the prototype)
@@ -43,6 +43,7 @@ def make_video(source, out_dir, voice=None, ask_gemini=None, check=None):
     lesson = load_lesson(source)  # a bad lesson stops here, before anything is rendered
     if check:
         check(lesson)
+    add_pictures(lesson)
     if voice is None:
         from .voice import MeloVoice
         voice = MeloVoice()
@@ -74,7 +75,7 @@ def make_video(source, out_dir, voice=None, ask_gemini=None, check=None):
             "-c:v", "copy", "-c:a", "aac", "-shortest", video)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    description = f"{lesson['description']}\n\n{CREDIT}"
+    description = "\n\n".join([lesson["description"], "\n".join(lesson["credits"])]).strip()
     with open(os.path.join(out_dir, "title.txt"), "w", encoding="utf-8") as f:
         f.write(lesson["title"])
     with open(os.path.join(out_dir, "description.txt"), "w", encoding="utf-8") as f:

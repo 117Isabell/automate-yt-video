@@ -26,8 +26,8 @@ from datetime import datetime, timedelta
 from .daily import MAKING_LOCK, OUT, UPLOADED, prune_videos
 from .deck import build_deck, make_deck_video
 from .gemini import patient as _patient
-from .icons import CREDIT
 from .lesson import LessonError, load_lesson
+from .pictures import add_pictures
 
 CLAIM = "_claimed.txt"  # in an item: when a batch run started on it, so a second run skips it
 STALE_CLAIM = timedelta(hours=3)  # a claim this old belongs to a run that crashed or whose upload failed
@@ -121,9 +121,9 @@ def next_deck(queue_dir, now=None, ask_gemini=None):
         os.makedirs(out, exist_ok=True)
         if not os.path.exists(lesson_path):
             _write_lesson(item, lesson_path, ask_gemini)
-        lesson = load_lesson(lesson_path, words=True)
+        lesson = add_pictures(load_lesson(lesson_path, words=True))
         build_deck(lesson, deck)
-        description = f"{lesson['description']}\n\n{CREDIT}"
+        description = "\n\n".join([lesson["description"], "\n".join(lesson["credits"])]).strip()
         for name, text in (("title.txt", lesson["title"]), ("description.txt", description)):
             with open(os.path.join(out, name), "w", encoding="utf-8") as f:
                 f.write(text)

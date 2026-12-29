@@ -9,6 +9,7 @@ import urllib.error
 import urllib.request
 
 from .lesson import LessonError
+from .pictures import picture_rules
 
 # Tried in order; Google retires and renames models, so set GEMINI_MODEL to pin one.
 MODELS = [m for m in [os.environ.get("GEMINI_MODEL"), "gemini-3.5-flash", "gemini-flash-latest"] if m]
@@ -34,12 +35,15 @@ SCHEMA = {
                 "pinyin": {"type": "STRING"},
                 "ko": {"type": "STRING"},
                 "icon": {"type": "STRING"},
+                "medical": {"type": "BOOLEAN"},
+                "drawing": {"type": "STRING"},
+                "picture": {"type": "STRING"},
                 "explanation": _LINE,
                 "vocab": {"type": "OBJECT", "properties": {
                     "word": {"type": "STRING"}, "pinyin": {"type": "STRING"}, "ko": {"type": "STRING"},
                     "example": _LINE}, "required": ["word", "pinyin", "ko", "example"]},
             },
-            "required": ["char", "pinyin", "ko", "icon", "explanation", "vocab"]}},
+            "required": ["char", "pinyin", "ko", "icon", "medical", "drawing", "picture", "explanation", "vocab"]}},
         "connections": {"type": "ARRAY", "items": _LINE},
         "outro": _LINE,
     },
@@ -130,7 +134,7 @@ def write_lesson(source_dir, lesson_path, ask=ask_gemini, extra_rules=""):
     if not api_key and ask is ask_gemini:
         raise LessonError(NO_KEY)
     request = {
-        "contents": [{"role": "user", "parts": [{"text": PROMPT + extra_rules}] + _parts(source_dir)}],
+        "contents": [{"role": "user", "parts": [{"text": PROMPT + picture_rules() + extra_rules}] + _parts(source_dir)}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": SCHEMA, "temperature": 0.4},
     }
     text = ask(request, api_key)

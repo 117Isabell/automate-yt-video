@@ -13,4 +13,6 @@ Sample videos from the `prototype/voice-slideshow` branch confirmed the MeloTTS 
 
 ## Pictures for text-only lessons (2026-12-04)
 
+_Replaced by [ADR 6](0006-pictures-on-cards.md) on 2026-12-29._
+
 When the source material has no photos, cards get a free OpenMoji icon (credit line in the video description) instead of AI-generated images: Gemini's image API is not reliably free and local image models are too slow on the creator's laptop.
