@@ -22,7 +22,7 @@ from PIL import ImageFont
 from pypinyin import Style, lazy_pinyin, pinyin as char_pinyin
 
 from .frames import ACCENT, BG, INK, W, H, _caption, _font_file
-from .icons import CREDIT, icon_path
+from .icons import icon_path
 from .maker import FADE, PAUSE, _sh, _wav_seconds
 from .outline import Slide, _split_pinyin, _twice, spoken
 
@@ -64,7 +64,8 @@ def _entry_pinyin(h):
 def plan_deck(lesson):
     """The deck's slides, each with the lines spoken over it."""
     intro = lesson["intro"]
-    slides = [DeckSlide("title", {"title": lesson["title"], "intro": intro, "chars": [h["char"] for h in lesson["hanzi"]]},
+    slides = [DeckSlide("title", {"title": lesson["title"], "intro": intro, "chars": [h["char"] for h in lesson["hanzi"]],
+                                   "credit": lesson.get("short_credit", "")},
                         [Slide("intro", intro["zh"], intro["zh"], intro["ko"])])]
     total = len(lesson["hanzi"])
     for i, h in enumerate(lesson["hanzi"]):
@@ -234,6 +235,14 @@ def _icon(slide, emoji, x, y, size):
         slide.shapes.add_picture(p, Inches(x), Inches(y), Inches(size), Inches(size))
 
 
+def _picture(slide, path, x, y, size):
+    """The card's picture, fitted into a size x size box and centred in it."""
+    with Image.open(path) as img:
+        scale = size / max(img.size)
+        w, h = img.width * scale, img.height * scale
+    slide.shapes.add_picture(path, Inches(x + (size - w) / 2), Inches(y + (size - h) / 2), Inches(w), Inches(h))
+
+
 def _title_slide(prs, s, d):
     zh, _, ko = d["title"].partition("|")
     _background(prs, s)
@@ -243,7 +252,7 @@ def _title_slide(prs, s, d):
     chars = "  ".join(d["chars"])
     if len(chars) <= 44:  # a long word list doesn't fit on one line; the review slides show it instead
         _text(s, 0.8, 4.1, 11.7, 1.2, [(chars, _fit(chars, 40, 22), ACCENT, True)], align=PP_ALIGN.CENTER)
-    _text(s, 0.6, 7.1, 6.5, 0.32, [(CREDIT, 10, SOFT)])  # bottom left; the brand is bottom right
+    _text(s, 0.6, 7.1, 9.5, 0.32, [(d["credit"], 9, SOFT)])  # bottom left; the brand is bottom right
 
 
 def _hanzi_slide(prs, s, d, header):
@@ -252,13 +261,19 @@ def _hanzi_slide(prs, s, d, header):
     _fill(panel, PANEL)
     panel.adjustments[0] = 0.06
     word = len(d["char"]) > 1
-    if word:  # a whole word needs the card's width, so the icon goes underneath
+    picture = d.get("picture_path")
+    if picture:  # a real picture gets the lower half of the card
+        _picture(s, picture, 1.7, 3.5, 2.0)
+    elif word:  # a whole word needs the card's width, so the icon goes underneath
         _icon(s, d.get("icon"), 2.2, 4.35, 1.0)
     else:
         _icon(s, d.get("icon"), 3.65, 1.1, 1.0)
     big = 140 if len(d["char"]) == 1 else max(min(110, int(270 / len(d["char"]))), 30)  # a whole word fits the card
     card = [(d["char"], big, INK), (d["pinyin"], 34 if len(d["pinyin"]) <= 14 else max(int(34 * 14 / len(d["pinyin"])), 18), ACCENT, True), (d["ko"], 24, INK, False, 2)]
-    if word:
+    if picture:
+        card[0] = (d["char"], min(big, 78), INK)
+        _text(s, 0.6, 0.95, 4.2, 2.4, card, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    elif word:
         _text(s, 0.6, 1.05, 4.2, 3.2, card, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
     else:
         _text(s, 0.6, 1.15, 4.2, 4.3, card, align=PP_ALIGN.CENTER)

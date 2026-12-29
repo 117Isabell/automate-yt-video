@@ -11,7 +11,7 @@ This is a learning project, so the rule from day one was zero cost. That rule sh
 | NotebookLM video overviews | No free API (Enterprise only). Browser-automation wrappers break and put the account at risk. | A slideshow with a voice reading a script. |
 | AI-generated video (Veo) | Paid per second of video through the Gemini API. | Same slideshow approach. |
 | A cloud voice like ElevenLabs | The free plan is a small monthly allowance, so a weekday channel would run out. | MeloTTS, a free Mandarin voice that runs on my laptop's CPU with no limits. |
-| AI-generated pictures | Gemini's image API isn't reliably free, and local image models are too slow on my laptop. | Free OpenMoji icons, with the licence credit added to every video description. |
+| AI-generated pictures | Gemini's image API isn't reliably free, and local image models are too slow on my laptop. | First free OpenMoji icons; now Servier Medical Art drawings for medical words and Cloudflare's free AI pictures for the rest ([ADR 6](adr/0006-pictures-on-cards.md)). |
 | Lessons in OneNote | Images count against the small free storage. | Lesson pages on my existing Vercel site (free Hobby plan). |
 | Hosted n8n | n8n Cloud costs money. | n8n self-hosted on the laptop. |
 

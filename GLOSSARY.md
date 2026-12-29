@@ -25,7 +25,7 @@ The usual shape of a **Video** made from a list of hanzi: intro, read each hanzi
 _Avoid_: Template, format
 
 **Lesson file**:
-The structured version of one lesson (each hanzi with its pinyin, Korean meaning and sound, icon and vocab word, plus intro, connections and outro lines) from which a **Video** is made. Written by AI from **Source material**, or by hand.
+The structured version of one lesson (each hanzi with its pinyin, Korean meaning and sound, **Card picture** and vocab word, plus intro, connections and outro lines) from which a **Video** is made. Written by AI from **Source material**, or by hand.
 _Avoid_: Lesson JSON, input file
 
 **Script**:
@@ -41,8 +41,16 @@ The line of the **Script** being spoken, shown in simplified hanzi with pinyin a
 _Avoid_: Subtitle
 
 **Text card**:
-A designed slide showing a hanzi or word from the **Script** with a matching free icon (OpenMoji), used when the **Source material** has no pictures.
+A designed slide showing a hanzi or word from the **Script** with its **Card picture**, used when the **Source material** has no pictures.
 _Avoid_: Title card, text slide
+
+**Card picture**:
+What a card shows next to its hanzi or word: a **Drawing** for a medical word, an AI picture for any other word, or a free icon (OpenMoji) when there is neither.
+_Avoid_: Image, illustration
+
+**Drawing**:
+A professional medical picture from Servier Medical Art, kept in the repo and chosen by name. AI pictures are never used for medical words.
+_Avoid_: Diagram, medical icon
 
 **Daily run**:
 The scheduled job every weekday (Monday to Friday) at 9:00 Budapest time that takes the next item from the **Queue**, makes its **Video** and uploads it. If 9:00 is missed (laptop off), it runs at the first chance later that day, but never makes two **Videos** in one day. It does nothing when the **Queue** is empty. A queued item whose lesson has the same characters as one already in the **Done archive** (the same picture uploaded twice) is skipped: it goes to the **Done archive** without a **Video**, and the next item is made instead.

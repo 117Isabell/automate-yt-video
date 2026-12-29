@@ -20,7 +20,23 @@ python -m video_maker queue/2026-12-04_family out/family
 
 On the free tier Google may use what you send to improve its products, so don't upload private material.
 
-The video follows the lesson outline: intro, each hanzi read twice with a short explanation, one vocab word per hanzi with an example sentence, how the hanzi connect, a review screen and an outro. Every line has a caption with pinyin above each character and Korean underneath. Cards use free OpenMoji icons (downloaded once into `~/.cache/automate-yt-video/openmoji`), and the description gets the OpenMoji credit line.
+The video follows the lesson outline: intro, each hanzi read twice with a short explanation, one vocab word per hanzi with an example sentence, how the hanzi connect, a review screen and an outro. Every line has a caption with pinyin above each character and Korean underneath. Each card has a picture (see below), and the description credits where the pictures came from.
+
+### Pictures on the cards
+
+- **Medical words** get a drawing from [Servier Medical Art](https://smart.servier.com/). The drawings are in `video_maker/drawings/`; nothing to set up.
+- **Other words** get an AI picture from Cloudflare's free plan. In the [Cloudflare dashboard](https://dash.cloudflare.com/) open **Workers AI → Use REST API → Create a Workers AI API Token**, put both values in `.env`, and restart n8n:
+
+  ```
+  CLOUDFLARE_ACCOUNT_ID=...
+  CLOUDFLARE_API_TOKEN=...
+  ```
+
+- **Everything else** gets a free OpenMoji icon: a word with no fitting drawing, a day when Cloudflare's free limit is used up, or no Cloudflare account.
+
+To check the Cloudflare settings, run `set -a; . ./.env; set +a; python -m video_maker.pictures "a girl reading a book"` in the repo folder. It draws one picture and prints where it is.
+To change a picture, edit the word's `drawing` (a name from `video_maker/drawings/index.json`), `picture` (the scene in English) or `icon` in `lesson.json` and make the video again.
+AI pictures and icons are kept in `~/.cache/automate-yt-video/`, so the same one is only fetched once.
 
 ### Setup (Linux, CPU only)
 
@@ -45,7 +61,7 @@ Tests use a beep in place of the voice, so they run without MeloTTS models or th
 
 ### Lesson file
 
-See `lessons/family.json`. Each hanzi has `char` (simplified), optional `traditional` (shown only when different), `pinyin`, `ko` (Korean meaning and sound), `icon` (an emoji, drawn with OpenMoji) and a `vocab` word with `word`, `pinyin` and `ko`. Optional: `explanation` per hanzi and `example` per vocab word (each `zh` + `ko`). Plus `title`, `description`, `intro`, `connections` and `outro`, each line with `zh` and `ko`.
+See `lessons/family.json`. Each hanzi has `char` (simplified), optional `traditional` (shown only when different), `pinyin`, `ko` (Korean meaning and sound), `icon` (an emoji, drawn with OpenMoji), optional `medical`, `drawing` and `picture` (see *Pictures on the cards*), and a `vocab` word with `word`, `pinyin` and `ko`. Optional: `explanation` per hanzi and `example` per vocab word (each `zh` + `ko`). Plus `title`, `description`, `intro`, `connections` and `outro`, each line with `zh` and `ko`.
 
 ## Upload form and queue (n8n)
 
@@ -124,7 +140,7 @@ For videos you want straight away, without touching the weekday queue. `n8n/batc
 For each uploaded file (or one video for all files, as in the daily form) it:
 
 1. writes the lesson with Gemini, like the daily run,
-2. makes a **PowerPoint deck**: a title slide, one slide per hanzi (the hanzi with its pinyin, Korean, icon and explanation, the vocab word with pinyin, and the example sentence with pinyin and Korean), the connections, a review grid and a goodbye slide,
+2. makes a **PowerPoint deck**: a title slide, one slide per hanzi (the hanzi with its pinyin, Korean, picture and explanation, the vocab word with pinyin, and the example sentence with pinyin and Korean), the connections, a review grid and a goodbye slide,
 3. makes the **video from those same slides**: each slide stays on screen while its lines are read, with the usual caption at the bottom,
 4. uploads it to YouTube as **Private**,
 5. publishes a **lesson page** on your website with the slides, the video and the word list (see *Lesson pages* below),

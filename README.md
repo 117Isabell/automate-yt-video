@@ -23,7 +23,7 @@ flowchart LR
 
 1. **Upload.** An n8n form saves each file into a queue folder on disk.
 2. **Write the lesson.** Gemini's free tier reads the image and returns a structured lesson: each hanzi with pinyin, its Korean meaning and sound, an icon, a vocab word and an example sentence, plus how the characters connect.
-3. **Make the deck.** python-pptx draws a slide per character, with pinyin placed right above every character (ruby style) and free OpenMoji icons.
+3. **Make the deck.** python-pptx draws a slide per character, with pinyin placed right above every character (ruby style) and a picture for each word: a [Servier Medical Art](https://smart.servier.com/) drawing for medical words, an AI picture for the rest, and a free OpenMoji icon as backup.
 4. **Make the video.** LibreOffice turns the deck into pictures, MeloTTS reads each line in a local Mandarin voice, and ffmpeg stitches slides, voice and captions together.
 5. **Publish.** n8n uploads the video to YouTube as Private, the flow commits the slides and lesson data to the website repo through GitHub's API, and Vercel rebuilds the page about a minute later.
 6. **Tell me.** One email with the video, the YouTube Studio review link and the lesson page.
