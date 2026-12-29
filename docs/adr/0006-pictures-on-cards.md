@@ -3,7 +3,7 @@
 Every card used an OpenMoji icon, and in medical lessons most words ended up with the same pink brain. Cards now take their picture from the first of these that works:
 
 1. **Medical words:** a drawing from [Servier Medical Art](https://smart.servier.com/) (CC BY 4.0). A chosen set is kept in `video_maker/drawings/`, and Gemini picks one by name from its `index.json`.
-2. **Other words:** a picture from Cloudflare Workers AI's free plan (`flux-1-schnell`), drawn from a scene Gemini describes. By the published prices a picture uses about 58 of the 10,000 free neurons a day.
+2. **Other words:** a picture from Cloudflare Workers AI's free plan (`flux-2-klein-4b`), drawn from a scene Gemini describes. By the published prices a picture uses about 104 of the 10,000 free neurons a day, so about 95 pictures. The first model tried, `flux-1-schnell`, uses less but wrote nonsense words into some pictures.
 3. **Anything else:** the OpenMoji icon, as before.
 
 This replaces the "Pictures for text-only lessons" part of [ADR 1](0001-zero-cost-slideshow-videos.md). It still costs nothing: on Cloudflare's free plan, going over the limit gives an error, not a bill.

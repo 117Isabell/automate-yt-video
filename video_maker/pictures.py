@@ -14,6 +14,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+import uuid
 
 from PIL import Image, ImageDraw
 
@@ -22,23 +23,22 @@ from .icons import CREDIT as ICON_CREDIT
 DRAWINGS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "drawings")
 CACHE = os.environ.get("VIDEO_MAKER_PICTURE_CACHE",
                        os.path.join(os.path.expanduser("~"), ".cache", "automate-yt-video", "ai-pictures"))
-MODEL = "@cf/black-forest-labs/flux-1-schnell"
+MODEL = "@cf/black-forest-labs/flux-2-klein-4b"  # about 104 of the 10,000 free neurons a day per picture
 URL = "https://api.cloudflare.com/client/v4/accounts/{account}/ai/run/{model}"
-STEPS = 4
 SIZE = 640  # pixels kept per picture; cards show them at 400 or less
-STYLE = ("Simple flat illustration for a children's picture book, one clear subject in the centre, soft warm colours, "
-         "plain cream background, no text, no letters, no writing: ")
+STYLE = "{scene} Clean flat vector illustration, close-up, the subject is large and fills the picture, simple shapes, soft " \
+        "warm colours, plain empty cream background."  # naming books or text here made the model write nonsense words
 CREDITS = {
     "drawing": "Medical images adapted from Servier Medical Art (https://smart.servier.com/), "
                "licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)",
-    "ai": "Some pictures: AI-generated with FLUX.1 schnell",
+    "ai": "Some pictures: AI-generated with FLUX.2 klein",
     "icon": ICON_CREDIT,
 }
 
 
 SHORT_CREDITS = {  # one line on the deck's title slide, under the caption
     "drawing": "Medical images: Servier Medical Art (smart.servier.com), CC BY 4.0, adapted",
-    "ai": "AI pictures: FLUX.1 schnell",
+    "ai": "AI pictures: FLUX.2 klein",
     "icon": "Icons: OpenMoji, CC BY-SA 4.0",
 }
 
@@ -65,9 +65,12 @@ def drawing_path(name):
 
 def ask_cloudflare(prompt, account, token, timeout=60):
     """One picture from Cloudflare, as image bytes. Kept separate so tests can replace it."""
-    req = urllib.request.Request(URL.format(account=account, model=MODEL),
-                                 data=json.dumps({"prompt": prompt, "steps": STEPS}).encode(),
-                                 headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    form = uuid.uuid4().hex  # this model takes a form, not JSON
+    fields = {"prompt": prompt, "width": 1024, "height": 1024}
+    body = "".join(f'--{form}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in fields.items())
+    req = urllib.request.Request(URL.format(account=account, model=MODEL), data=(body + f"--{form}--\r\n").encode(),
+                                 headers={"Authorization": f"Bearer {token}",
+                                          "Content-Type": f"multipart/form-data; boundary={form}"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return base64.b64decode(json.load(r)["result"]["image"])
@@ -90,7 +93,7 @@ def _rounded(data):
 
 def ai_picture(scene, account, token, ask=ask_cloudflare):
     """Path to the AI picture of `scene`. The same scene is only drawn once."""
-    prompt = (STYLE + scene)[:2048]
+    prompt = STYLE.format(scene=scene[:1000].rstrip(". ") + ".")
     path = os.path.join(CACHE, hashlib.sha256(f"{MODEL}|{prompt}".encode()).hexdigest()[:24] + ".png")
     if not os.path.exists(path):
         os.makedirs(CACHE, exist_ok=True)
@@ -130,7 +133,7 @@ def picture_rules():
     rules = """
 Pictures:
 - "medical" is true when the entry is a medical or anatomy term (a body part, organ, illness, symptom, examination or treatment), otherwise false.
-- "picture": for a non-medical entry, describe in one short English sentence a simple scene that shows the MEANING of the hanzi or its vocab word, using concrete things to see (e.g. 学习: "a girl reading a book at a desk with a lamp"). For an abstract word, describe a person or object doing it. No writing, signs or letters in the scene. Leave it empty for a medical entry.
+- "picture": for a non-medical entry, describe in one short English sentence a simple scene that shows the MEANING of the hanzi or its vocab word, using concrete things to see (e.g. 学习: "a girl studying at a desk with a lamp"). Show one or two people or things, seen from close by; only a word for a group needs more. For an abstract word, show someone doing or feeling it (e.g. 好: "a smiling girl giving a thumbs up"), never the parts the character is built from. Use ages and actions to tell similar words apart (e.g. 兄: "a tall teenage boy with his arm around his little brother"). Nothing with writing in the scene: no books with visible pages, signs, posters or screens. Leave it empty for a medical entry.
 - "drawing": for a medical entry, the name of the ONE drawing from the list below that correctly shows the term, the part it belongs to, or the illness or procedure itself. Prefer the most specific one, and avoid giving every entry the same drawing when a better one exists. Copy the name exactly. Leave it empty when none is correct (a wrong picture is worse than none) and for a non-medical entry.
 """
     names = "\n".join(f"  {name}: {shows}" for name, shows in drawings().items())
